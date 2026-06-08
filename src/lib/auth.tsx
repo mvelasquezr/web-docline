@@ -30,11 +30,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
-    refrescarCuenta().finally(() => setCargando(false))
+    let activo = true
+
+    // Carga inicial sin setState síncrono en el cuerpo del efecto: si no hay
+    // token, `cuenta` ya es null por defecto; el resto ocurre en callbacks async.
+    const cargarSesion = async () => {
+      if (!tokenStore.access) return
+      try {
+        const { data } = await api.get('/auth/me')
+        if (activo) setCuenta(data.data)
+      } catch {
+        if (activo) setCuenta(null)
+      }
+    }
+    cargarSesion().finally(() => activo && setCargando(false))
 
     const onLogout = () => setCuenta(null)
     authEvents.addEventListener('logout', onLogout)
-    return () => authEvents.removeEventListener('logout', onLogout)
+    return () => {
+      activo = false
+      authEvents.removeEventListener('logout', onLogout)
+    }
   }, [])
 
   async function login(email: string, password: string) {
