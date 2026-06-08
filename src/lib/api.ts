@@ -1,6 +1,6 @@
 import axios, { type AxiosRequestConfig } from 'axios'
 
-const ACCESS_KEY = 'docline.access'
+export const ACCESS_KEY = 'docline.access'
 const REFRESH_KEY = 'docline.refresh'
 
 export const tokenStore = {

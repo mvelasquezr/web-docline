@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api, authEvents, tokenStore } from './api'
+import { ACCESS_KEY, api, authEvents, tokenStore } from './api'
 import type { CuentaDTO } from './types'
 
 interface AuthState {
@@ -47,9 +47,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const onLogout = () => setCuenta(null)
     authEvents.addEventListener('logout', onLogout)
+
+    // Sincroniza el cierre de sesión entre pestañas: el evento `storage` solo
+    // se dispara en las otras pestañas cuando una elimina el token de acceso.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === ACCESS_KEY && !e.newValue) setCuenta(null)
+    }
+    window.addEventListener('storage', onStorage)
+
     return () => {
       activo = false
       authEvents.removeEventListener('logout', onLogout)
+      window.removeEventListener('storage', onStorage)
     }
   }, [])
 
