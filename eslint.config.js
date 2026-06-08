@@ -19,4 +19,12 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // Los componentes shadcn/ui exportan variantes (CVA) junto al componente;
+    // es un patrón intencional, así que relajamos la regla de fast-refresh aquí.
+    files: ['src/components/ui/**/*.{ts,tsx}'],
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
 ])
