@@ -100,15 +100,28 @@ export function Constancias({ esEstudiante }: { esEstudiante: boolean }) {
           {esEstudiante && (
             <div className="grid gap-2 sm:grid-cols-2">
               {TIPOS_ESTUDIO.map((t) => (
-                <label key={t.id} className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm">
-                  <input type="checkbox" checked={seleccion.includes(t.id)} onChange={() => toggle(t.id)} />
+                <label
+                  key={t.id}
+                  htmlFor={`tipo-${t.id}`}
+                  className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
+                >
+                  <input
+                    id={`tipo-${t.id}`}
+                    type="checkbox"
+                    checked={seleccion.includes(t.id)}
+                    onChange={() => toggle(t.id)}
+                  />
                   {t.label}
                 </label>
               ))}
             </div>
           )}
-          <Button onClick={generar} disabled={cargando || (esEstudiante && seleccion.length === 0)}>
-            <Download className="size-4" /> {cargando ? 'Generando…' : 'Descargar PDF'}
+          <Button
+            onClick={generar}
+            disabled={cargando || (esEstudiante && seleccion.length === 0)}
+            aria-busy={cargando}
+          >
+            <Download className="size-4" aria-hidden="true" /> {cargando ? 'Generando…' : 'Descargar PDF'}
           </Button>
 
           {ultimoQr && (

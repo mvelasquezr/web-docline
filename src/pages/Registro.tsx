@@ -202,7 +202,7 @@ export function Registro() {
                 </AlertDescription>
               </Alert>
               <SeleccionPalabras palabras={candidatas} seleccionadas={elegidas} onToggle={toggle} max={5} />
-              <Button className="w-full" disabled={elegidas.length !== 5 || cargando} onClick={guardarSemilla}>
+              <Button className="w-full" disabled={elegidas.length !== 5 || cargando} onClick={guardarSemilla} aria-busy={cargando}>
                 {cargando ? 'Guardando…' : 'Guardar frase semilla'}
               </Button>
             </div>
@@ -216,7 +216,7 @@ export function Registro() {
                 </AlertDescription>
               </Alert>
               {confirmToken && (
-                <Button className="w-full" disabled={cargando} onClick={confirmar}>
+                <Button className="w-full" disabled={cargando} onClick={confirmar} aria-busy={cargando}>
                   {cargando ? 'Confirmando…' : 'Confirmar cuenta ahora'}
                 </Button>
               )}
