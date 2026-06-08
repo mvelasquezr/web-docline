@@ -1,5 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
 import { CheckCircle2, ShieldCheck } from 'lucide-react'
 import { AuthShell } from '@/components/AuthShell'
 import { SeleccionPalabras } from '@/components/SeleccionPalabras'
@@ -13,39 +16,57 @@ import { mensajeDeError } from '@/lib/parseError'
 
 type Paso = 'datos' | 'semilla' | 'confirmar' | 'listo'
 
+const esquemaDatos = z
+  .object({
+    cedula: z
+      .string()
+      .min(1, 'Ingrese su cédula.')
+      .regex(/^\d+$/, 'La cédula debe contener solo números.'),
+    email: z.string().min(1, 'Ingrese su correo.').email('Ingrese un correo válido.'),
+    password: z.string().min(8, 'La clave debe tener al menos 8 caracteres.'),
+    confirmar: z.string().min(1, 'Confirme su clave.'),
+  })
+  .refine((d) => d.password === d.confirmar, {
+    message: 'Las claves no coinciden.',
+    path: ['confirmar'],
+  })
+type DatosRegistro = z.infer<typeof esquemaDatos>
+
 export function Registro() {
   const navigate = useNavigate()
   const [paso, setPaso] = useState<Paso>('datos')
   const [error, setError] = useState('')
   const [cargando, setCargando] = useState(false)
 
-  const [cedula, setCedula] = useState('')
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
-
   const [registroToken, setRegistroToken] = useState('')
   const [candidatas, setCandidatas] = useState<string[]>([])
   const [elegidas, setElegidas] = useState<string[]>([])
   const [confirmToken, setConfirmToken] = useState<string | null>(null)
 
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<DatosRegistro>({ resolver: zodResolver(esquemaDatos) })
+
   function fallo(err: unknown, fallback: string) {
     setError(mensajeDeError(err, fallback))
   }
 
-  async function iniciar(e: FormEvent) {
-    e.preventDefault()
+  async function onDatos(datos: DatosRegistro) {
     setError('')
-    setCargando(true)
     try {
-      const { data } = await api.post('/registro/iniciar', { cedula, email, password })
+      const { data } = await api.post('/registro/iniciar', {
+        cedula: datos.cedula,
+        email: datos.email,
+        password: datos.password,
+      })
       setRegistroToken(data.registro_token)
       setCandidatas(data.palabras_candidatas)
       setConfirmToken(data.confirmacion_token ?? null)
       setPaso('semilla')
     } catch (err) {
       fallo(err, 'No se pudo iniciar el registro.')
-    } finally {
-      setCargando(false)
     }
   }
 
@@ -102,21 +123,71 @@ export function Registro() {
           )}
 
           {paso === 'datos' && (
-            <form onSubmit={iniciar} className="space-y-4">
+            <form onSubmit={handleSubmit(onDatos)} className="space-y-4" noValidate>
               <div className="space-y-2">
                 <Label htmlFor="cedula">Cédula</Label>
-                <Input id="cedula" inputMode="numeric" required value={cedula} onChange={(e) => setCedula(e.target.value)} placeholder="Solo números" />
+                <Input
+                  id="cedula"
+                  inputMode="numeric"
+                  placeholder="Solo números"
+                  aria-invalid={!!errors.cedula}
+                  aria-describedby={errors.cedula ? 'cedula-error' : undefined}
+                  {...register('cedula')}
+                />
+                {errors.cedula && (
+                  <p id="cedula-error" className="text-sm text-destructive">
+                    {errors.cedula.message}
+                  </p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="email">Correo institucional</Label>
-                <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="usuario@uptos.edu.ve" />
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="usuario@uptos.edu.ve"
+                  aria-invalid={!!errors.email}
+                  aria-describedby={errors.email ? 'email-error' : undefined}
+                  {...register('email')}
+                />
+                {errors.email && (
+                  <p id="email-error" className="text-sm text-destructive">
+                    {errors.email.message}
+                  </p>
+                )}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="password">Clave (mínimo 8 caracteres)</Label>
-                <Input id="password" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+                <Input
+                  id="password"
+                  type="password"
+                  aria-invalid={!!errors.password}
+                  aria-describedby={errors.password ? 'password-error' : undefined}
+                  {...register('password')}
+                />
+                {errors.password && (
+                  <p id="password-error" className="text-sm text-destructive">
+                    {errors.password.message}
+                  </p>
+                )}
               </div>
-              <Button type="submit" className="w-full" disabled={cargando}>
-                {cargando ? 'Verificando…' : 'Continuar'}
+              <div className="space-y-2">
+                <Label htmlFor="confirmar">Repita la clave</Label>
+                <Input
+                  id="confirmar"
+                  type="password"
+                  aria-invalid={!!errors.confirmar}
+                  aria-describedby={errors.confirmar ? 'confirmar-error' : undefined}
+                  {...register('confirmar')}
+                />
+                {errors.confirmar && (
+                  <p id="confirmar-error" className="text-sm text-destructive">
+                    {errors.confirmar.message}
+                  </p>
+                )}
+              </div>
+              <Button type="submit" className="w-full" disabled={isSubmitting} aria-busy={isSubmitting}>
+                {isSubmitting ? 'Verificando…' : 'Continuar'}
               </Button>
             </form>
           )}
