@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AxiosError } from 'axios'
 import { CheckCircle2, ShieldCheck } from 'lucide-react'
 import { AuthShell } from '@/components/AuthShell'
 import { SeleccionPalabras } from '@/components/SeleccionPalabras'
@@ -10,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { api } from '@/lib/api'
+import { mensajeDeError } from '@/lib/parseError'
 
 type Paso = 'datos' | 'semilla' | 'confirmar' | 'listo'
 
@@ -29,8 +29,7 @@ export function Registro() {
   const [confirmToken, setConfirmToken] = useState<string | null>(null)
 
   function fallo(err: unknown, fallback: string) {
-    const ax = err as AxiosError<{ mensaje?: string }>
-    setError(ax.response?.data?.mensaje ?? fallback)
+    setError(mensajeDeError(err, fallback))
   }
 
   async function iniciar(e: FormEvent) {

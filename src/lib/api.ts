@@ -20,9 +20,13 @@ export const tokenStore = {
   },
 }
 
+// Tiempo máximo por petición: evita que la UI quede colgada si el backend no responde.
+const TIMEOUT_MS = 15000
+
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? 'http://localhost:8000/api/v1',
   headers: { Accept: 'application/json' },
+  timeout: TIMEOUT_MS,
 })
 
 // Adjunta el access token a cada petición.
@@ -41,7 +45,11 @@ async function refreshAccess(): Promise<string | null> {
   const refresh = tokenStore.refresh
   if (!refresh) return null
   try {
-    const { data } = await axios.post(`${api.defaults.baseURL}/auth/refresh`, { refresh_token: refresh })
+    const { data } = await axios.post(
+      `${api.defaults.baseURL}/auth/refresh`,
+      { refresh_token: refresh },
+      { timeout: TIMEOUT_MS }
+    )
     tokenStore.set(data.access_token, data.refresh_token)
     return data.access_token as string
   } catch {
@@ -59,9 +67,12 @@ api.interceptors.response.use(
 
     if (status === 401 && !original._retry && !isAuthCall) {
       original._retry = true
-      refreshing = refreshing ?? refreshAccess()
+      // Deduplica refrescos concurrentes: la promesa se limpia una sola vez al resolverse,
+      // de modo que varios 401 simultáneos comparten el mismo refresh.
+      refreshing ??= refreshAccess().finally(() => {
+        refreshing = null
+      })
       const nuevo = await refreshing
-      refreshing = null
       if (nuevo) {
         original.headers = { ...original.headers, Authorization: `Bearer ${nuevo}` }
         return api(original)

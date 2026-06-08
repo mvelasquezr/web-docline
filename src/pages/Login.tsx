@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { AxiosError } from 'axios'
 import { KeyRound, Mail } from 'lucide-react'
 import { AuthShell } from '@/components/AuthShell'
 import { Button } from '@/components/ui/button'
@@ -9,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useAuth } from '@/lib/auth'
+import { mensajeDeError } from '@/lib/parseError'
 
 export function Login() {
   const { cuenta, login } = useAuth()
@@ -28,8 +28,7 @@ export function Login() {
       await login(email, password)
       navigate('/panel')
     } catch (err) {
-      const ax = err as AxiosError<{ mensaje?: string }>
-      setError(ax.response?.data?.mensaje ?? 'No se pudo iniciar sesión.')
+      setError(mensajeDeError(err, 'No se pudo iniciar sesión.'))
     } finally {
       setCargando(false)
     }
