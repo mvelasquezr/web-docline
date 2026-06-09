@@ -187,7 +187,12 @@ export function Registro() {
                   </p>
                 )}
               </div>
-              <Button type="submit" className="w-full" disabled={isSubmitting} aria-busy={isSubmitting}>
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={isSubmitting}
+                aria-busy={isSubmitting}
+              >
                 {isSubmitting ? 'Verificando…' : 'Continuar'}
               </Button>
             </form>
@@ -198,12 +203,22 @@ export function Registro() {
               <Alert>
                 <ShieldCheck className="size-4" />
                 <AlertDescription>
-                  Seleccione <strong>5 palabras</strong>. Anótelas en orden seguro: las necesitará para
-                  recuperar su clave. Seleccionadas: <strong>{elegidas.length}/5</strong>
+                  Seleccione <strong>5 palabras</strong>. Anótelas en orden seguro: las necesitará
+                  para recuperar su clave. Seleccionadas: <strong>{elegidas.length}/5</strong>
                 </AlertDescription>
               </Alert>
-              <SeleccionPalabras palabras={candidatas} seleccionadas={elegidas} onToggle={toggle} max={5} />
-              <Button className="w-full" disabled={elegidas.length !== 5 || cargando} onClick={guardarSemilla} aria-busy={cargando}>
+              <SeleccionPalabras
+                palabras={candidatas}
+                seleccionadas={elegidas}
+                onToggle={toggle}
+                max={5}
+              />
+              <Button
+                className="w-full"
+                disabled={elegidas.length !== 5 || cargando}
+                onClick={guardarSemilla}
+                aria-busy={cargando}
+              >
                 {cargando ? 'Guardando…' : 'Guardar frase semilla'}
               </Button>
             </div>
@@ -213,11 +228,17 @@ export function Registro() {
             <div className="space-y-4">
               <Alert>
                 <AlertDescription>
-                  Se envió un enlace de confirmación a su correo. {confirmToken && '(En desarrollo puede confirmar directamente.)'}
+                  Se envió un enlace de confirmación a su correo.{' '}
+                  {confirmToken && '(En desarrollo puede confirmar directamente.)'}
                 </AlertDescription>
               </Alert>
               {confirmToken && (
-                <Button className="w-full" disabled={cargando} onClick={confirmar} aria-busy={cargando}>
+                <Button
+                  className="w-full"
+                  disabled={cargando}
+                  onClick={confirmar}
+                  aria-busy={cargando}
+                >
                   {cargando ? 'Confirmando…' : 'Confirmar cuenta ahora'}
                 </Button>
               )}
@@ -227,7 +248,9 @@ export function Registro() {
           {paso === 'listo' && (
             <div className="space-y-4 text-center">
               <CheckCircle2 className="mx-auto size-12 text-green-600" />
-              <p className="text-sm text-muted-foreground">Su cuenta está activa. Ya puede iniciar sesión.</p>
+              <p className="text-sm text-muted-foreground">
+                Su cuenta está activa. Ya puede iniciar sesión.
+              </p>
               <Button className="w-full" onClick={() => navigate('/')}>
                 Ir a iniciar sesión
               </Button>

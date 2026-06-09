@@ -31,7 +31,9 @@ export function Carnet() {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-        <p className="text-sm text-muted-foreground">Genere y descargue su carnet institucional en PDF.</p>
+        <p className="text-sm text-muted-foreground">
+          Genere y descargue su carnet institucional en PDF.
+        </p>
         <Button onClick={generar} disabled={cargando}>
           {cargando ? 'Generando…' : 'Descargar carnet'}
         </Button>

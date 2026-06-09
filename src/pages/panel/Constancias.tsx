@@ -37,7 +37,10 @@ export function Constancias({ esEstudiante }: { esEstudiante: boolean }) {
     let activo = true
     obtenerConstancias()
       .then((items) => activo && setLista(items))
-      .catch((err) => activo && setErrorLista(mensajeDeError(err, 'No se pudieron cargar las constancias.')))
+      .catch(
+        (err) =>
+          activo && setErrorLista(mensajeDeError(err, 'No se pudieron cargar las constancias.'))
+      )
       .finally(() => activo && setCargandoLista(false))
     return () => {
       activo = false
@@ -66,7 +69,9 @@ export function Constancias({ esEstudiante }: { esEstudiante: boolean }) {
     setCargando(true)
     try {
       const endpoint = esEstudiante ? '/constancias/estudios' : '/constancias/trabajo'
-      const { data } = await api.post<ConstanciaGenerarResponse>(endpoint, { data: seleccion.join(',') })
+      const { data } = await api.post<ConstanciaGenerarResponse>(endpoint, {
+        data: seleccion.join(','),
+      })
       descargarPdfBase64(data.pdf_base64, `constancia-${data.codigo_publico}.pdf`)
       const base = import.meta.env.VITE_API_URL ?? ''
       setUltimoQr(`${base}/verificar/${encodeURIComponent(data.codigo_publico)}/qr`)
@@ -83,7 +88,8 @@ export function Constancias({ esEstudiante }: { esEstudiante: boolean }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
-            <FileText className="size-5" /> Generar {esEstudiante ? 'constancia de estudios' : 'constancia de trabajo'}
+            <FileText className="size-5" /> Generar{' '}
+            {esEstudiante ? 'constancia de estudios' : 'constancia de trabajo'}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -116,7 +122,8 @@ export function Constancias({ esEstudiante }: { esEstudiante: boolean }) {
             disabled={cargando || (esEstudiante && seleccion.length === 0)}
             aria-busy={cargando}
           >
-            <Download className="size-4" aria-hidden="true" /> {cargando ? 'Generando…' : 'Descargar PDF'}
+            <Download className="size-4" aria-hidden="true" />{' '}
+            {cargando ? 'Generando…' : 'Descargar PDF'}
           </Button>
 
           {ultimoQr && (
@@ -156,7 +163,10 @@ export function Constancias({ esEstudiante }: { esEstudiante: boolean }) {
               {lista.map((c) => {
                 const href = hrefSeguro(c.url_verificacion)
                 return (
-                  <li key={c.codigo_publico} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                  <li
+                    key={c.codigo_publico}
+                    className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                  >
                     <div>
                       <p className="font-medium capitalize">{c.tipo}</p>
                       <p className="text-xs text-muted-foreground">{c.fecha_emision}</p>
@@ -164,7 +174,12 @@ export function Constancias({ esEstudiante }: { esEstudiante: boolean }) {
                     <div className="flex items-center gap-2">
                       {c.anulada && <Badge variant="destructive">Anulada</Badge>}
                       {href ? (
-                        <a href={href} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                        <a
+                          href={href}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-primary hover:underline"
+                        >
                           Verificar
                         </a>
                       ) : (

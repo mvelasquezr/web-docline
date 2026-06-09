@@ -47,7 +47,9 @@ export function Panel() {
                 <UserRound className="size-6" />
               </div>
               <div className="min-w-0">
-                <p className="truncate font-medium">{persona?.nombres} {persona?.apellidos}</p>
+                <p className="truncate font-medium">
+                  {persona?.nombres} {persona?.apellidos}
+                </p>
                 <p className="truncate text-xs text-muted-foreground">{cuenta?.email}</p>
               </div>
             </CardContent>
@@ -85,7 +87,9 @@ export function Panel() {
                   <div className="flex items-center justify-between gap-4 px-4 py-2.5">
                     <dt className="text-muted-foreground">Condición</dt>
                     <dd>
-                      <Badge variant="secondary">{esEstudiante ? 'Estudiante' : persona.es_docente ? 'Docente' : 'Empleado'}</Badge>
+                      <Badge variant="secondary">
+                        {esEstudiante ? 'Estudiante' : persona.es_docente ? 'Docente' : 'Empleado'}
+                      </Badge>
                     </dd>
                   </div>
                 </dl>

@@ -56,7 +56,9 @@ export function Recuperar() {
   }
 
   function toggle(palabra: string) {
-    setElegidas((prev) => (prev.includes(palabra) ? prev.filter((p) => p !== palabra) : [...prev, palabra]))
+    setElegidas((prev) =>
+      prev.includes(palabra) ? prev.filter((p) => p !== palabra) : [...prev, palabra]
+    )
   }
 
   async function verificar() {
@@ -138,8 +140,18 @@ export function Recuperar() {
                   ({elegidas.length}/3)
                 </AlertDescription>
               </Alert>
-              <SeleccionPalabras palabras={palabras} seleccionadas={elegidas} onToggle={toggle} max={3} />
-              <Button className="w-full" disabled={elegidas.length !== 3 || cargando} onClick={verificar} aria-busy={cargando}>
+              <SeleccionPalabras
+                palabras={palabras}
+                seleccionadas={elegidas}
+                onToggle={toggle}
+                max={3}
+              />
+              <Button
+                className="w-full"
+                disabled={elegidas.length !== 3 || cargando}
+                onClick={verificar}
+                aria-busy={cargando}
+              >
                 {cargando ? 'Verificando…' : 'Verificar'}
               </Button>
             </div>
@@ -153,7 +165,9 @@ export function Recuperar() {
                   id="password"
                   type="password"
                   aria-invalid={!!claveForm.formState.errors.password}
-                  aria-describedby={claveForm.formState.errors.password ? 'password-error' : undefined}
+                  aria-describedby={
+                    claveForm.formState.errors.password ? 'password-error' : undefined
+                  }
                   {...claveForm.register('password')}
                 />
                 {claveForm.formState.errors.password && (
@@ -171,7 +185,9 @@ export function Recuperar() {
           {paso === 'listo' && (
             <div className="space-y-4 text-center">
               <CheckCircle2 className="mx-auto size-12 text-green-600" />
-              <p className="text-sm text-muted-foreground">Su clave fue actualizada correctamente.</p>
+              <p className="text-sm text-muted-foreground">
+                Su clave fue actualizada correctamente.
+              </p>
               <Button className="w-full" onClick={() => void navigate('/')}>
                 Ir a iniciar sesión
               </Button>

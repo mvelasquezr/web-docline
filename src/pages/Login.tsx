@@ -95,7 +95,12 @@ export function Login() {
                 </p>
               )}
             </div>
-            <Button type="submit" className="w-full" disabled={isSubmitting} aria-busy={isSubmitting}>
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={isSubmitting}
+              aria-busy={isSubmitting}
+            >
               {isSubmitting ? 'Ingresando…' : 'Aceptar'}
             </Button>
           </form>

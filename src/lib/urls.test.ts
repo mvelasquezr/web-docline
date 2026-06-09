@@ -3,7 +3,9 @@ import { hrefSeguro } from './urls'
 
 describe('hrefSeguro', () => {
   it('acepta http y https y normaliza', () => {
-    expect(hrefSeguro('https://uptos.edu.ve/verificar/abc')).toBe('https://uptos.edu.ve/verificar/abc')
+    expect(hrefSeguro('https://uptos.edu.ve/verificar/abc')).toBe(
+      'https://uptos.edu.ve/verificar/abc'
+    )
     expect(hrefSeguro('http://localhost:8000/x')).toBe('http://localhost:8000/x')
   })
 
