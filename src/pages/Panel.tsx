@@ -28,7 +28,7 @@ export function Panel() {
 
   async function salir() {
     await logout()
-    navigate('/')
+    void navigate('/')
   }
 
   return (
@@ -81,7 +81,7 @@ export function Panel() {
                   <Fila t="Nombres" v={persona.nombres} />
                   <Fila t="Apellidos" v={persona.apellidos} />
                   <Fila t="Cédula" v={persona.cedula} />
-                  <Fila t="Correo" v={cuenta!.email} />
+                  <Fila t="Correo" v={cuenta.email} />
                   <div className="flex items-center justify-between gap-4 px-4 py-2.5">
                     <dt className="text-muted-foreground">Condición</dt>
                     <dd>

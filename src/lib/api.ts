@@ -61,26 +61,29 @@ async function refreshAccess(): Promise<string | null> {
 // En 401 intenta refrescar una vez; si falla, cierra sesión.
 api.interceptors.response.use(
   (r) => r,
-  async (error) => {
-    const original = error.config as AxiosRequestConfig & { _retry?: boolean }
-    const status = error.response?.status
-    const isAuthCall = original?.url?.includes('/auth/login') || original?.url?.includes('/auth/refresh')
+  async (error: unknown) => {
+    if (axios.isAxiosError(error)) {
+      const original = error.config as (AxiosRequestConfig & { _retry?: boolean }) | undefined
+      const status = error.response?.status
+      const url = original?.url ?? ''
+      const isAuthCall = url.includes('/auth/login') || url.includes('/auth/refresh')
 
-    if (status === 401 && !original._retry && !isAuthCall) {
-      original._retry = true
-      // Deduplica refrescos concurrentes: la promesa se limpia una sola vez al resolverse,
-      // de modo que varios 401 simultáneos comparten el mismo refresh.
-      refreshing ??= refreshAccess().finally(() => {
-        refreshing = null
-      })
-      const nuevo = await refreshing
-      if (nuevo) {
-        original.headers = { ...original.headers, Authorization: `Bearer ${nuevo}` }
-        return api(original)
+      if (status === 401 && original && !original._retry && !isAuthCall) {
+        original._retry = true
+        // Deduplica refrescos concurrentes: la promesa se limpia una sola vez al resolverse,
+        // de modo que varios 401 simultáneos comparten el mismo refresh.
+        refreshing ??= refreshAccess().finally(() => {
+          refreshing = null
+        })
+        const nuevo = await refreshing
+        if (nuevo) {
+          original.headers = { ...original.headers, Authorization: `Bearer ${nuevo}` }
+          return api(original)
+        }
+        tokenStore.clear()
+        authEvents.dispatchEvent(new Event('logout'))
       }
-      tokenStore.clear()
-      authEvents.dispatchEvent(new Event('logout'))
     }
-    return Promise.reject(error)
+    return Promise.reject(error instanceof Error ? error : new Error(String(error)))
   }
 )

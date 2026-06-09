@@ -43,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (activo) setCuenta(null)
       }
     }
-    cargarSesion().finally(() => activo && setCargando(false))
+    void cargarSesion().finally(() => activo && setCargando(false))
 
     const onLogout = () => setCuenta(null)
     authEvents.addEventListener('logout', onLogout)

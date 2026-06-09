@@ -35,7 +35,7 @@ export function Login() {
     setError('')
     try {
       await login(datos.email, datos.password)
-      navigate('/panel')
+      void navigate('/panel')
     } catch (err) {
       setError(mensajeDeError(err, 'No se pudo iniciar sesión.'))
     }
