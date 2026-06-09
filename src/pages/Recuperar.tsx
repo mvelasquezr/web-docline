@@ -1,5 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
 import { CheckCircle2, KeyRound } from 'lucide-react'
 import { AuthShell } from '@/components/AuthShell'
 import { SeleccionPalabras } from '@/components/SeleccionPalabras'
@@ -9,43 +12,47 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { api } from '@/lib/api'
-import { mensajeDeError } from '@/lib/parseError'
+import { useApi } from '@/lib/useApi'
 import type { RecuperacionIniciarResponse, RecuperacionVerificarResponse } from '@/lib/types'
 
 type Paso = 'email' | 'reto' | 'clave' | 'listo'
 
+const esquemaEmail = z.object({
+  email: z.string().min(1, 'Ingrese su correo.').email('Ingrese un correo válido.'),
+})
+type DatosEmail = z.infer<typeof esquemaEmail>
+
+const esquemaClave = z.object({
+  password: z.string().min(8, 'La clave debe tener al menos 8 caracteres.'),
+})
+type DatosClave = z.infer<typeof esquemaClave>
+
 export function Recuperar() {
   const navigate = useNavigate()
+  const { cargando, error, ejecutar } = useApi()
   const [paso, setPaso] = useState<Paso>('email')
-  const [error, setError] = useState('')
-  const [cargando, setCargando] = useState(false)
 
-  const [email, setEmail] = useState('')
   const [retoToken, setRetoToken] = useState('')
   const [palabras, setPalabras] = useState<string[]>([])
   const [elegidas, setElegidas] = useState<string[]>([])
   const [resetToken, setResetToken] = useState('')
-  const [password, setPassword] = useState('')
 
-  function fallo(err: unknown, fallback: string) {
-    setError(mensajeDeError(err, fallback))
-  }
+  const emailForm = useForm<DatosEmail>({ resolver: zodResolver(esquemaEmail) })
+  const claveForm = useForm<DatosClave>({ resolver: zodResolver(esquemaClave) })
 
-  async function iniciar(e: FormEvent) {
-    e.preventDefault()
-    setError('')
-    setCargando(true)
-    try {
-      const { data } = await api.post<RecuperacionIniciarResponse>('/recuperacion/iniciar', { email })
-      setRetoToken(data.reto_token)
-      setPalabras(data.palabras)
-      setElegidas([])
-      setPaso('reto')
-    } catch (err) {
-      fallo(err, 'No fue posible iniciar la recuperación.')
-    } finally {
-      setCargando(false)
-    }
+  async function onEmail({ email }: DatosEmail) {
+    const data = await ejecutar(
+      () =>
+        api
+          .post<RecuperacionIniciarResponse>('/recuperacion/iniciar', { email })
+          .then((r) => r.data),
+      'No fue posible iniciar la recuperación.'
+    )
+    if (!data) return
+    setRetoToken(data.reto_token)
+    setPalabras(data.palabras)
+    setElegidas([])
+    setPaso('reto')
   }
 
   function toggle(palabra: string) {
@@ -53,32 +60,30 @@ export function Recuperar() {
   }
 
   async function verificar() {
-    setError('')
-    setCargando(true)
-    try {
-      const { data } = await api.post<RecuperacionVerificarResponse>('/recuperacion/verificar', { reto_token: retoToken, seleccion: elegidas })
-      setResetToken(data.reset_token)
-      setPaso('clave')
-    } catch (err) {
-      fallo(err, 'Las palabras seleccionadas no son correctas.')
+    const data = await ejecutar(
+      () =>
+        api
+          .post<RecuperacionVerificarResponse>('/recuperacion/verificar', {
+            reto_token: retoToken,
+            seleccion: elegidas,
+          })
+          .then((r) => r.data),
+      'Las palabras seleccionadas no son correctas.'
+    )
+    if (!data) {
       setElegidas([])
-    } finally {
-      setCargando(false)
+      return
     }
+    setResetToken(data.reset_token)
+    setPaso('clave')
   }
 
-  async function resetear(e: FormEvent) {
-    e.preventDefault()
-    setError('')
-    setCargando(true)
-    try {
-      await api.post('/recuperacion/reset', { reset_token: resetToken, password })
-      setPaso('listo')
-    } catch (err) {
-      fallo(err, 'No se pudo actualizar la clave.')
-    } finally {
-      setCargando(false)
-    }
+  async function onClave({ password }: DatosClave) {
+    const ok = await ejecutar(
+      () => api.post('/recuperacion/reset', { reset_token: resetToken, password }).then(() => true),
+      'No se pudo actualizar la clave.'
+    )
+    if (ok) setPaso('listo')
   }
 
   return (
@@ -101,10 +106,22 @@ export function Recuperar() {
           )}
 
           {paso === 'email' && (
-            <form onSubmit={iniciar} className="space-y-4">
+            <form onSubmit={emailForm.handleSubmit(onEmail)} className="space-y-4" noValidate>
               <div className="space-y-2">
                 <Label htmlFor="email">Correo</Label>
-                <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="usuario@uptos.edu.ve" />
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="usuario@uptos.edu.ve"
+                  aria-invalid={!!emailForm.formState.errors.email}
+                  aria-describedby={emailForm.formState.errors.email ? 'email-error' : undefined}
+                  {...emailForm.register('email')}
+                />
+                {emailForm.formState.errors.email && (
+                  <p id="email-error" className="text-sm text-destructive">
+                    {emailForm.formState.errors.email.message}
+                  </p>
+                )}
               </div>
               <Button type="submit" className="w-full" disabled={cargando} aria-busy={cargando}>
                 {cargando ? 'Buscando…' : 'Continuar'}
@@ -129,10 +146,21 @@ export function Recuperar() {
           )}
 
           {paso === 'clave' && (
-            <form onSubmit={resetear} className="space-y-4">
+            <form onSubmit={claveForm.handleSubmit(onClave)} className="space-y-4" noValidate>
               <div className="space-y-2">
                 <Label htmlFor="password">Nueva clave (mínimo 8)</Label>
-                <Input id="password" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+                <Input
+                  id="password"
+                  type="password"
+                  aria-invalid={!!claveForm.formState.errors.password}
+                  aria-describedby={claveForm.formState.errors.password ? 'password-error' : undefined}
+                  {...claveForm.register('password')}
+                />
+                {claveForm.formState.errors.password && (
+                  <p id="password-error" className="text-sm text-destructive">
+                    {claveForm.formState.errors.password.message}
+                  </p>
+                )}
               </div>
               <Button type="submit" className="w-full" disabled={cargando} aria-busy={cargando}>
                 {cargando ? 'Guardando…' : 'Actualizar clave'}
@@ -144,7 +172,7 @@ export function Recuperar() {
             <div className="space-y-4 text-center">
               <CheckCircle2 className="mx-auto size-12 text-green-600" />
               <p className="text-sm text-muted-foreground">Su clave fue actualizada correctamente.</p>
-              <Button className="w-full" onClick={() => navigate('/')}>
+              <Button className="w-full" onClick={() => void navigate('/')}>
                 Ir a iniciar sesión
               </Button>
             </div>
