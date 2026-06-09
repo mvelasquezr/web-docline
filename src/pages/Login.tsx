@@ -35,7 +35,7 @@ export function Login() {
     setError('')
     try {
       await login(datos.email, datos.password)
-      navigate('/panel')
+      void navigate('/panel')
     } catch (err) {
       setError(mensajeDeError(err, 'No se pudo iniciar sesión.'))
     }
@@ -95,7 +95,12 @@ export function Login() {
                 </p>
               )}
             </div>
-            <Button type="submit" className="w-full" disabled={isSubmitting} aria-busy={isSubmitting}>
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={isSubmitting}
+              aria-busy={isSubmitting}
+            >
               {isSubmitting ? 'Ingresando…' : 'Aceptar'}
             </Button>
           </form>

@@ -2,6 +2,13 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <!--
+      CSP mínima y segura en todos los entornos (no rompe dev ni el API dinámico):
+      bloquea plugins (<object>/<embed>) e inyección de <base>. La política completa
+      con script-src/connect-src acotados al origen real del API debe configurarse en
+      el reverse proxy de producción (el origen del API es dinámico vía VITE_API_URL).
+    -->
+    <meta http-equiv="Content-Security-Policy" content="object-src 'none'; base-uri 'self'" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>web-docline</title>
