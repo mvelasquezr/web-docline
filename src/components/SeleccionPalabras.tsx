@@ -20,6 +20,9 @@ export function SeleccionPalabras({ palabras, seleccionadas, onToggle, max }: Pr
             key={`${palabra}-${i}`}
             type="button"
             disabled={bloqueada}
+            aria-pressed={activa}
+            aria-disabled={bloqueada}
+            aria-label={`${palabra}${activa ? ' (seleccionada)' : ''}`}
             onClick={() => onToggle(palabra)}
             className={cn(
               'flex items-center justify-between gap-1 rounded-lg border px-3 py-2 text-sm transition-colors',
@@ -30,7 +33,7 @@ export function SeleccionPalabras({ palabras, seleccionadas, onToggle, max }: Pr
             )}
           >
             <span className="truncate">{palabra}</span>
-            {activa && <Check className="size-4 shrink-0" />}
+            {activa && <Check className="size-4 shrink-0" aria-hidden="true" />}
           </button>
         )
       })}

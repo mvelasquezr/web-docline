@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { api, authEvents, tokenStore } from './api'
+import { ACCESS_KEY, api, authEvents, tokenStore } from './api'
 import type { CuentaDTO } from './types'
 
 interface AuthState {
@@ -30,11 +30,36 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   useEffect(() => {
-    refrescarCuenta().finally(() => setCargando(false))
+    let activo = true
+
+    // Carga inicial sin setState síncrono en el cuerpo del efecto: si no hay
+    // token, `cuenta` ya es null por defecto; el resto ocurre en callbacks async.
+    const cargarSesion = async () => {
+      if (!tokenStore.access) return
+      try {
+        const { data } = await api.get('/auth/me')
+        if (activo) setCuenta(data.data)
+      } catch {
+        if (activo) setCuenta(null)
+      }
+    }
+    cargarSesion().finally(() => activo && setCargando(false))
 
     const onLogout = () => setCuenta(null)
     authEvents.addEventListener('logout', onLogout)
-    return () => authEvents.removeEventListener('logout', onLogout)
+
+    // Sincroniza el cierre de sesión entre pestañas: el evento `storage` solo
+    // se dispara en las otras pestañas cuando una elimina el token de acceso.
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === ACCESS_KEY && !e.newValue) setCuenta(null)
+    }
+    window.addEventListener('storage', onStorage)
+
+    return () => {
+      activo = false
+      authEvents.removeEventListener('logout', onLogout)
+      window.removeEventListener('storage', onStorage)
+    }
   }, [])
 
   async function login(email: string, password: string) {

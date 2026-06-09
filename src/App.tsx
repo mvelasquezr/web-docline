@@ -5,6 +5,7 @@ import { Registro } from '@/pages/Registro'
 import { Recuperar } from '@/pages/Recuperar'
 import { Verificar } from '@/pages/Verificar'
 import { Panel } from '@/pages/Panel'
+import { NotFound } from '@/pages/NotFound'
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="*" element={<NotFound />} />
     </Routes>
   )
 }

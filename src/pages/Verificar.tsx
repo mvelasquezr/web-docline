@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { BadgeCheck, ShieldX } from 'lucide-react'
+import { AxiosError } from 'axios'
+import { BadgeCheck, ShieldX, WifiOff } from 'lucide-react'
 import { AuthShell } from '@/components/AuthShell'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { api } from '@/lib/api'
@@ -15,8 +17,9 @@ interface ConstanciaInfo {
 
 export function Verificar() {
   const { codigo } = useParams<{ codigo: string }>()
-  const [estado, setEstado] = useState<'cargando' | 'valida' | 'invalida'>('cargando')
+  const [estado, setEstado] = useState<'cargando' | 'valida' | 'invalida' | 'error'>('cargando')
   const [info, setInfo] = useState<ConstanciaInfo | null>(null)
+  const [intento, setIntento] = useState(0)
 
   useEffect(() => {
     let activo = true
@@ -27,11 +30,16 @@ export function Verificar() {
         setInfo(data.constancia)
         setEstado('valida')
       })
-      .catch(() => activo && setEstado('invalida'))
+      .catch((err) => {
+        if (!activo) return
+        // 4xx → la constancia no existe / fue anulada. Timeout, red o 5xx → error recuperable.
+        const status = err instanceof AxiosError ? err.response?.status : undefined
+        setEstado(status && status >= 400 && status < 500 ? 'invalida' : 'error')
+      })
     return () => {
       activo = false
     }
-  }, [codigo])
+  }, [codigo, intento])
 
   return (
     <AuthShell>
@@ -41,6 +49,26 @@ export function Verificar() {
         </CardHeader>
         <CardContent className="space-y-4">
           {estado === 'cargando' && <p className="text-muted-foreground">Verificando…</p>}
+
+          {estado === 'error' && (
+            <div className="flex flex-col items-center gap-3 py-4 text-center">
+              <WifiOff className="size-14 text-muted-foreground" />
+              <p className="font-medium">No se pudo verificar</p>
+              <p className="text-sm text-muted-foreground">
+                Hubo un problema de conexión con el servidor. Intente nuevamente.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setEstado('cargando')
+                  setIntento((n) => n + 1)
+                }}
+              >
+                Reintentar
+              </Button>
+            </div>
+          )}
 
           {estado === 'invalida' && (
             <div className="flex flex-col items-center gap-3 py-4 text-center">

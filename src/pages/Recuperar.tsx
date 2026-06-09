@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AxiosError } from 'axios'
 import { CheckCircle2, KeyRound } from 'lucide-react'
 import { AuthShell } from '@/components/AuthShell'
 import { SeleccionPalabras } from '@/components/SeleccionPalabras'
@@ -10,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { api } from '@/lib/api'
+import { mensajeDeError } from '@/lib/parseError'
 
 type Paso = 'email' | 'reto' | 'clave' | 'listo'
 
@@ -27,8 +27,7 @@ export function Recuperar() {
   const [password, setPassword] = useState('')
 
   function fallo(err: unknown, fallback: string) {
-    const ax = err as AxiosError<{ mensaje?: string }>
-    setError(ax.response?.data?.mensaje ?? fallback)
+    setError(mensajeDeError(err, fallback))
   }
 
   async function iniciar(e: FormEvent) {
@@ -106,7 +105,7 @@ export function Recuperar() {
                 <Label htmlFor="email">Correo</Label>
                 <Input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="usuario@uptos.edu.ve" />
               </div>
-              <Button type="submit" className="w-full" disabled={cargando}>
+              <Button type="submit" className="w-full" disabled={cargando} aria-busy={cargando}>
                 {cargando ? 'Buscando…' : 'Continuar'}
               </Button>
             </form>
@@ -122,7 +121,7 @@ export function Recuperar() {
                 </AlertDescription>
               </Alert>
               <SeleccionPalabras palabras={palabras} seleccionadas={elegidas} onToggle={toggle} max={3} />
-              <Button className="w-full" disabled={elegidas.length !== 3 || cargando} onClick={verificar}>
+              <Button className="w-full" disabled={elegidas.length !== 3 || cargando} onClick={verificar} aria-busy={cargando}>
                 {cargando ? 'Verificando…' : 'Verificar'}
               </Button>
             </div>
@@ -134,7 +133,7 @@ export function Recuperar() {
                 <Label htmlFor="password">Nueva clave (mínimo 8)</Label>
                 <Input id="password" type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
               </div>
-              <Button type="submit" className="w-full" disabled={cargando}>
+              <Button type="submit" className="w-full" disabled={cargando} aria-busy={cargando}>
                 {cargando ? 'Guardando…' : 'Actualizar clave'}
               </Button>
             </form>

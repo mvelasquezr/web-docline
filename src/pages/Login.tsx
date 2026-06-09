@@ -1,6 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
-import { AxiosError } from 'axios'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
 import { KeyRound, Mail } from 'lucide-react'
 import { AuthShell } from '@/components/AuthShell'
 import { Button } from '@/components/ui/button'
@@ -9,29 +11,33 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useAuth } from '@/lib/auth'
+import { mensajeDeError } from '@/lib/parseError'
+
+const esquema = z.object({
+  email: z.string().min(1, 'Ingrese su correo.').email('Ingrese un correo válido.'),
+  password: z.string().min(1, 'Ingrese su clave.'),
+})
+type Datos = z.infer<typeof esquema>
 
 export function Login() {
   const { cuenta, login } = useAuth()
   const navigate = useNavigate()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const [cargando, setCargando] = useState(false)
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<Datos>({ resolver: zodResolver(esquema) })
 
   if (cuenta) return <Navigate to="/panel" replace />
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault()
+  async function onSubmit(datos: Datos) {
     setError('')
-    setCargando(true)
     try {
-      await login(email, password)
+      await login(datos.email, datos.password)
       navigate('/panel')
     } catch (err) {
-      const ax = err as AxiosError<{ mensaje?: string }>
-      setError(ax.response?.data?.mensaje ?? 'No se pudo iniciar sesión.')
-    } finally {
-      setCargando(false)
+      setError(mensajeDeError(err, 'No se pudo iniciar sesión.'))
     }
   }
 
@@ -48,7 +54,7 @@ export function Login() {
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           )}
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
             <div className="space-y-2">
               <Label htmlFor="email">Correo</Label>
               <div className="relative">
@@ -56,13 +62,18 @@ export function Login() {
                 <Input
                   id="email"
                   type="email"
-                  required
                   className="pl-9"
                   placeholder="usuario@uptos.edu.ve"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  aria-invalid={!!errors.email}
+                  aria-describedby={errors.email ? 'email-error' : undefined}
+                  {...register('email')}
                 />
               </div>
+              {errors.email && (
+                <p id="email-error" className="text-sm text-destructive">
+                  {errors.email.message}
+                </p>
+              )}
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">Clave</Label>
@@ -71,16 +82,21 @@ export function Login() {
                 <Input
                   id="password"
                   type="password"
-                  required
                   className="pl-9"
                   placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  aria-invalid={!!errors.password}
+                  aria-describedby={errors.password ? 'password-error' : undefined}
+                  {...register('password')}
                 />
               </div>
+              {errors.password && (
+                <p id="password-error" className="text-sm text-destructive">
+                  {errors.password.message}
+                </p>
+              )}
             </div>
-            <Button type="submit" className="w-full" disabled={cargando}>
-              {cargando ? 'Ingresando…' : 'Aceptar'}
+            <Button type="submit" className="w-full" disabled={isSubmitting} aria-busy={isSubmitting}>
+              {isSubmitting ? 'Ingresando…' : 'Aceptar'}
             </Button>
           </form>
           <div className="mt-4 flex flex-wrap justify-between gap-2 text-sm">
