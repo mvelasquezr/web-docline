@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { api } from '@/lib/api'
 import { mensajeDeError } from '@/lib/parseError'
+import type { RegistroIniciarResponse } from '@/lib/types'
 
 type Paso = 'datos' | 'semilla' | 'confirmar' | 'listo'
 
@@ -56,7 +57,7 @@ export function Registro() {
   async function onDatos(datos: DatosRegistro) {
     setError('')
     try {
-      const { data } = await api.post('/registro/iniciar', {
+      const { data } = await api.post<RegistroIniciarResponse>('/registro/iniciar', {
         cedula: datos.cedula,
         email: datos.email,
         password: datos.password,

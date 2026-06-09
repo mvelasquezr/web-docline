@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { ACCESS_KEY, api, authEvents, tokenStore } from './api'
-import type { CuentaDTO } from './types'
+import type { ApiData, CuentaDTO, LoginResponse } from './types'
 
 interface AuthState {
   cuenta: CuentaDTO | null
@@ -22,7 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
     try {
-      const { data } = await api.get('/auth/me')
+      const { data } = await api.get<ApiData<CuentaDTO>>('/auth/me')
       setCuenta(data.data)
     } catch {
       setCuenta(null)
@@ -37,7 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const cargarSesion = async () => {
       if (!tokenStore.access) return
       try {
-        const { data } = await api.get('/auth/me')
+        const { data } = await api.get<ApiData<CuentaDTO>>('/auth/me')
         if (activo) setCuenta(data.data)
       } catch {
         if (activo) setCuenta(null)
@@ -63,7 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   async function login(email: string, password: string) {
-    const { data } = await api.post('/auth/login', { email, password })
+    const { data } = await api.post<LoginResponse>('/auth/login', { email, password })
     tokenStore.set(data.access_token, data.refresh_token)
     setCuenta(data.cuenta)
   }

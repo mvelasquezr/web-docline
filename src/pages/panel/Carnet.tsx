@@ -5,6 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { api } from '@/lib/api'
 import { descargarPdfBase64 } from '@/lib/descargas'
+import { mensajeDeError } from '@/lib/parseError'
+import type { CarnetResponse } from '@/lib/types'
 
 export function Carnet() {
   const [cargando, setCargando] = useState(false)
@@ -14,10 +16,10 @@ export function Carnet() {
     setError('')
     setCargando(true)
     try {
-      const { data } = await api.post('/constancias/carnet')
+      const { data } = await api.post<CarnetResponse>('/constancias/carnet')
       descargarPdfBase64(data.pdf_base64, 'carnet.pdf')
-    } catch {
-      setError('No se pudo generar el carnet.')
+    } catch (err) {
+      setError(mensajeDeError(err, 'No se pudo generar el carnet.'))
     } finally {
       setCargando(false)
     }

@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { api } from '@/lib/api'
 import { mensajeDeError } from '@/lib/parseError'
+import type { RecuperacionIniciarResponse, RecuperacionVerificarResponse } from '@/lib/types'
 
 type Paso = 'email' | 'reto' | 'clave' | 'listo'
 
@@ -35,7 +36,7 @@ export function Recuperar() {
     setError('')
     setCargando(true)
     try {
-      const { data } = await api.post('/recuperacion/iniciar', { email })
+      const { data } = await api.post<RecuperacionIniciarResponse>('/recuperacion/iniciar', { email })
       setRetoToken(data.reto_token)
       setPalabras(data.palabras)
       setElegidas([])
@@ -55,7 +56,7 @@ export function Recuperar() {
     setError('')
     setCargando(true)
     try {
-      const { data } = await api.post('/recuperacion/verificar', { reto_token: retoToken, seleccion: elegidas })
+      const { data } = await api.post<RecuperacionVerificarResponse>('/recuperacion/verificar', { reto_token: retoToken, seleccion: elegidas })
       setResetToken(data.reset_token)
       setPaso('clave')
     } catch (err) {

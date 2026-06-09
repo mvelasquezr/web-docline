@@ -1,4 +1,5 @@
 import axios, { type AxiosRequestConfig } from 'axios'
+import type { RefreshResponse } from './types'
 
 export const ACCESS_KEY = 'docline.access'
 const REFRESH_KEY = 'docline.refresh'
@@ -45,13 +46,13 @@ async function refreshAccess(): Promise<string | null> {
   const refresh = tokenStore.refresh
   if (!refresh) return null
   try {
-    const { data } = await axios.post(
+    const { data } = await axios.post<RefreshResponse>(
       `${api.defaults.baseURL}/auth/refresh`,
       { refresh_token: refresh },
       { timeout: TIMEOUT_MS }
     )
     tokenStore.set(data.access_token, data.refresh_token)
-    return data.access_token as string
+    return data.access_token
   } catch {
     return null
   }

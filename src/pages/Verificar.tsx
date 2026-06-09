@@ -7,13 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { api } from '@/lib/api'
-
-interface ConstanciaInfo {
-  tipo: string
-  fecha_emision: string
-  titular: string
-  cedula: string
-}
+import type { ConstanciaInfo, VerificarResponse } from '@/lib/types'
 
 export function Verificar() {
   const { codigo } = useParams<{ codigo: string }>()
@@ -24,7 +18,7 @@ export function Verificar() {
   useEffect(() => {
     let activo = true
     api
-      .get(`/verificar/${codigo}`)
+      .get<VerificarResponse>(`/verificar/${codigo}`)
       .then(({ data }) => {
         if (!activo) return
         setInfo(data.constancia)

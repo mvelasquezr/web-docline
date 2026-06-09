@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { api } from '@/lib/api'
 import { descargarPdfBase64 } from '@/lib/descargas'
 import { mensajeDeError } from '@/lib/parseError'
+import type { ApiData, ConstanciaGenerarResponse, ConstanciaItem } from '@/lib/types'
 
 const TIPOS_ESTUDIO = [
   { id: 'estudios', label: 'Constancia de Estudios' },
@@ -15,16 +16,8 @@ const TIPOS_ESTUDIO = [
   { id: 'notas', label: 'Notas Definitivas' },
 ]
 
-interface ConstanciaItem {
-  tipo: string
-  codigo_publico: string
-  url_verificacion: string
-  fecha_emision: string
-  anulada: boolean
-}
-
 async function obtenerConstancias(): Promise<ConstanciaItem[]> {
-  const { data } = await api.get('/constancias')
+  const { data } = await api.get<ApiData<ConstanciaItem[]>>('/constancias')
   return data.data
 }
 
@@ -72,7 +65,7 @@ export function Constancias({ esEstudiante }: { esEstudiante: boolean }) {
     setCargando(true)
     try {
       const endpoint = esEstudiante ? '/constancias/estudios' : '/constancias/trabajo'
-      const { data } = await api.post(endpoint, { data: seleccion.join(',') })
+      const { data } = await api.post<ConstanciaGenerarResponse>(endpoint, { data: seleccion.join(',') })
       descargarPdfBase64(data.pdf_base64, `constancia-${Date.now()}.pdf`)
       setUltimoQr(`${import.meta.env.VITE_API_URL}/verificar/${data.codigo_publico}/qr`)
       await recargar()
