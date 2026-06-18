@@ -1,19 +1,19 @@
 import { api } from './api'
 
-/** Registro genérico devuelto por SICE (los nombres de campo varían según la operación legacy). */
+/** Registro genérico devuelto por SICE (nombres de campo reales del legacy). */
 export type RegistroSice = Record<string, string | number | null | undefined>
 
 interface DataResp<T> {
   data: T
 }
 
-/** Períodos en los que el docente tiene carga (buscarPerDoc). */
+/** Períodos del docente (tPeriodo/buscarPerDoc). */
 export async function getPeriodos(sede: string): Promise<RegistroSice[]> {
   const { data } = await api.get<DataResp<RegistroSice[]>>('/notas/periodos', { params: { sede } })
   return data.data ?? []
 }
 
-/** Materias/secciones del docente en el período (matDoc). */
+/** Módulos/unidades del docente en un período (tPlanificacion/matDoc). */
 export async function getMaterias(periodo: string): Promise<RegistroSice[]> {
   const { data } = await api.get<DataResp<RegistroSice[]>>('/notas/materias', {
     params: { periodo },
@@ -21,39 +21,48 @@ export async function getMaterias(periodo: string): Promise<RegistroSice[]> {
   return data.data ?? []
 }
 
-/** Estudiantes de una sección/módulo (buscarEstudiantes). */
-export async function getEstudiantes(
-  modulo: string,
-  seccion: string,
-  periodo: string
-): Promise<RegistroSice[]> {
-  const { data } = await api.get<DataResp<RegistroSice[]>>('/notas/estudiantes', {
-    params: { modulo, seccion, periodo },
+/** Secciones del docente para un módulo/período (tNota/buscarSecc). */
+export async function getSecciones(periodo: string, modulo: string): Promise<RegistroSice[]> {
+  const { data } = await api.get<DataResp<RegistroSice[]>>('/notas/secciones', {
+    params: { periodo, modulo },
   })
   return data.data ?? []
 }
 
-export interface NotaItem {
-  cedula: string
-  nota: string | number
+/** Estudiantes + notas de una sección (tNota/buscar). */
+export async function getEstudiantes(params: {
+  periodo: string
+  modulo: string
+  seccion: string
+  sede: string
+}): Promise<RegistroSice[]> {
+  const { data } = await api.get<DataResp<RegistroSice[]>>('/notas/estudiantes', { params })
+  return data.data ?? []
 }
 
-/** Guarda el acta de calificaciones (guardarNotas). */
+/** Guarda el acta (tNota/guardar). `valores` = "cod_inscripcion,NN;cod_inscripcion,NN". */
 export async function guardarNotas(payload: {
   periodo: string
+  periodotxt: string
+  modulo: string
   seccion: string
-  modulo?: string
-  notas: NotaItem[]
-}): Promise<RegistroSice> {
-  const { data } = await api.post<DataResp<RegistroSice>>('/notas/guardar', payload)
-  return data.data ?? {}
+  sede: string
+  valores: string
+}): Promise<unknown[]> {
+  const { data } = await api.post<DataResp<unknown[]>>('/notas/guardar', payload)
+  return data.data ?? []
 }
 
-/** Toma el primer valor presente entre varias claves candidatas (los nombres legacy varían). */
+/** Toma el primer valor presente entre varias claves candidatas. */
 export function campo(r: RegistroSice, ...claves: string[]): string {
   for (const k of claves) {
     const v = r[k]
-    if (v !== undefined && v !== null && String(v) !== '') return String(v)
+    if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim()
   }
   return ''
+}
+
+/** El `codigo` de materia viene como "cod_uc- -periodo"; extrae el módulo (cod_uc). */
+export function moduloDeCodigo(codigo: string): string {
+  return codigo.split('-')[0].trim()
 }

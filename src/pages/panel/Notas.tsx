@@ -4,13 +4,15 @@ import { Icon } from '@/components/Icon'
 import {
   getPeriodos,
   getMaterias,
+  getSecciones,
   getEstudiantes,
   guardarNotas,
   campo,
+  moduloDeCodigo,
   type RegistroSice,
 } from '@/lib/notas'
 
-/** Sedes PNF (cod_sede → nombre). El docente elige la sede de su carga. */
+/** Sedes PNF (cod_sede → nombre). */
 const SEDES: Array<{ value: string; label: string }> = [
   { value: '1', label: 'Cumaná' },
   { value: '2', label: 'Cariaco' },
@@ -22,37 +24,30 @@ interface Fila extends RegistroSice {
   _nota: string
 }
 
+/** ¿La fila es de solo lectura? (convalidación / equivalencia / retiro). */
+function bloqueada(obs: string): boolean {
+  const o = obs.toUpperCase()
+  return /CONVALIDACION|EQUIVALENCIA|TRANSFERENCIA|ACREDITABLE|RETIRO/.test(o)
+}
+
 export function Notas() {
   const [sede, setSede] = useState('1')
   const [periodos, setPeriodos] = useState<RegistroSice[]>([])
   const [periodo, setPeriodo] = useState('')
+  const [periodoTxt, setPeriodoTxt] = useState('')
   const [materias, setMaterias] = useState<RegistroSice[]>([])
-  const [materiaIdx, setMateriaIdx] = useState('')
+  const [materiaCodigo, setMateriaCodigo] = useState('')
+  const [secciones, setSecciones] = useState<RegistroSice[]>([])
+  const [seccion, setSeccion] = useState('')
   const [filas, setFilas] = useState<Fila[]>([])
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
 
-  // Período → cod_periodo / periodo / valor
-  const periodoVal = (p: RegistroSice) => campo(p, 'cod_periodo', 'periodo', 'codigo', 'valor')
-  const periodoLabel = (p: RegistroSice) =>
-    campo(p, 'nombre', 'descripcion', 'des_periodo') || periodoVal(p)
-  // Materia → módulo y sección (los nombres legacy varían; se buscan candidatos).
-  const matModulo = (m: RegistroSice) =>
-    campo(m, 'cod_modulo', 'modulo', 'cod_materia', 'cod_unidad')
-  const matSeccion = (m: RegistroSice) => campo(m, 'cod_seccion', 'seccion', 'cod_sec')
-  const matLabel = (m: RegistroSice) =>
-    [
-      campo(m, 'cod_modulo', 'modulo', 'cod_materia'),
-      campo(m, 'nombre', 'descripcion', 'des_materia', 'materia'),
-    ]
-      .filter(Boolean)
-      .join(' · ') + (matSeccion(m) ? ` (Secc. ${matSeccion(m)})` : '')
+  const modulo = materiaCodigo ? moduloDeCodigo(materiaCodigo) : ''
+  const materiaSel = materias.find((m) => campo(m, 'codigo') === materiaCodigo)
 
-  const materiaSel = materiaIdx !== '' ? materias[Number(materiaIdx)] : undefined
-
-  // Carga inicial de períodos para la sede por defecto (solo fetch; el resto del
-  // flujo se dispara desde los onChange para no llamar setState dentro del efecto).
+  // Carga inicial de períodos (solo fetch; el resto se dispara desde los onChange).
   useEffect(() => {
     getPeriodos(sede)
       .then(setPeriodos)
@@ -60,13 +55,25 @@ export function Notas() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  function resetDesde(nivel: 'periodo' | 'materia' | 'seccion') {
+    if (nivel === 'periodo') {
+      setMaterias([])
+      setMateriaCodigo('')
+    }
+    if (nivel === 'periodo' || nivel === 'materia') {
+      setSecciones([])
+      setSeccion('')
+    }
+    setFilas([])
+    setAviso('')
+  }
+
   function cambiarSede(v: string) {
     setSede(v)
     setPeriodos([])
     setPeriodo('')
-    setMaterias([])
-    setMateriaIdx('')
-    setFilas([])
+    setPeriodoTxt('')
+    resetDesde('periodo')
     setError('')
     if (v)
       getPeriodos(v)
@@ -76,31 +83,39 @@ export function Notas() {
 
   function cambiarPeriodo(v: string) {
     setPeriodo(v)
-    setMaterias([])
-    setMateriaIdx('')
-    setFilas([])
+    setPeriodoTxt(
+      campo(periodos.find((p) => campo(p, 'cod_per_academico') === v) ?? {}, 'per_academicopnf')
+    )
+    resetDesde('periodo')
     if (v)
       getMaterias(v)
         .then(setMaterias)
         .catch(() => setError('No se pudieron cargar las materias.'))
   }
 
-  function cambiarMateria(idx: string) {
-    setMateriaIdx(idx)
+  function cambiarMateria(codigo: string) {
+    setMateriaCodigo(codigo)
+    resetDesde('materia')
+    const mod = codigo ? moduloDeCodigo(codigo) : ''
+    if (mod)
+      getSecciones(periodo, mod)
+        .then(setSecciones)
+        .catch(() => setError('No se pudieron cargar las secciones.'))
+  }
+
+  function cambiarSeccion(v: string) {
+    setSeccion(v)
     setFilas([])
     setAviso('')
-    const m = idx !== '' ? materias[Number(idx)] : undefined
-    if (!m) return
+    if (!v) return
     setCargando(true)
-    getEstudiantes(matModulo(m), matSeccion(m), periodo)
-      .then((rows) =>
-        setFilas(rows.map((r) => ({ ...r, _nota: campo(r, 'nota', 'nota_definitiva') })))
-      )
+    getEstudiantes({ periodo, modulo, seccion: v, sede })
+      .then((rows) => setFilas(rows.map((r) => ({ ...r, _nota: campo(r, 'cod_nota_letra') }))))
       .catch(() => setError('No se pudieron cargar los estudiantes.'))
       .finally(() => setCargando(false))
   }
 
-  const setNota = (i: number, v: string) => {
+  function setNota(i: number, v: string) {
     const n = [...filas]
     n[i] = { ...n[i], _nota: v.replace(/[^0-9]/g, '').slice(0, 2) }
     setFilas(n)
@@ -114,21 +129,32 @@ export function Notas() {
   }, [filas])
 
   async function guardar() {
-    if (!materiaSel) return
     setError('')
     setAviso('')
+    // valores = "cod_inscripcion,NN;…" solo de filas editables con nota numérica.
+    const pares = filas
+      .filter(
+        (f) => !bloqueada(campo(f, 'obs_notas')) && /^\d{1,2}$/.test(f._nota) && Number(f._nota) > 0
+      )
+      .map((f) => `${campo(f, 'cod_inscripcion')},${f._nota.padStart(2, '0')}`)
+    if (pares.length === 0) {
+      setError('No hay notas para guardar.')
+      return
+    }
     setCargando(true)
     try {
-      await guardarNotas({
+      const res = await guardarNotas({
         periodo,
-        seccion: matSeccion(materiaSel),
-        modulo: matModulo(materiaSel),
-        notas: filas.map((f) => ({
-          cedula: campo(f, 'cedula', 'cedula_estudiante', 'ci'),
-          nota: f._nota,
-        })),
+        periodotxt: periodoTxt,
+        modulo,
+        seccion,
+        sede,
+        valores: pares.join(';'),
       })
-      setAviso('Notas guardadas correctamente.')
+      if (String(res?.[0]) === '403')
+        setError('El período está cerrado: no se admiten cambios de notas.')
+      else if (String(res?.[0]) === '1') setAviso('Notas guardadas correctamente.')
+      else setError('No se pudieron guardar las notas.')
     } catch {
       setError('No se pudieron guardar las notas.')
     } finally {
@@ -158,23 +184,41 @@ export function Notas() {
             <Field label="Período">
               <Select value={periodo} onChange={(e) => cambiarPeriodo(e.target.value)}>
                 <option value="">Seleccione…</option>
-                {periodos.map((p, i) => (
-                  <option key={i} value={periodoVal(p)}>
-                    {periodoLabel(p)}
-                  </option>
-                ))}
+                {periodos.map((p, i) => {
+                  const abierto = campo(p, 'cod_condicion') === '01'
+                  return (
+                    <option key={i} value={campo(p, 'cod_per_academico')}>
+                      {campo(p, 'per_academicopnf')}
+                      {abierto ? ' (abierto)' : ' (cerrado)'}
+                    </option>
+                  )
+                })}
               </Select>
             </Field>
-            <Field label="Módulo / Unidad curricular · Sección" span2>
+            <Field label="Módulo / Unidad curricular" span2>
               <Select
-                value={materiaIdx}
+                value={materiaCodigo}
                 onChange={(e) => cambiarMateria(e.target.value)}
                 disabled={!periodo}
               >
                 <option value="">Seleccione…</option>
                 {materias.map((m, i) => (
-                  <option key={i} value={i}>
-                    {matLabel(m)}
+                  <option key={i} value={campo(m, 'codigo')}>
+                    {campo(m, 'codigo_uni_curricularpnf')} {campo(m, 'nombre')}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Sección">
+              <Select
+                value={seccion}
+                onChange={(e) => cambiarSeccion(e.target.value)}
+                disabled={!materiaCodigo}
+              >
+                <option value="">Seleccione…</option>
+                {secciones.map((s, i) => (
+                  <option key={i} value={campo(s, 'num_sec_plnanificacionpnf')}>
+                    {campo(s, 'num_sec_plnanificacionpnf')}
                   </option>
                 ))}
               </Select>
@@ -228,8 +272,8 @@ export function Notas() {
           title="Acta de calificaciones"
           desc={
             materiaSel
-              ? matLabel(materiaSel)
-              : 'Seleccione sede, período y módulo para cargar la lista.'
+              ? `${campo(materiaSel, 'codigo_uni_curricularpnf')} ${campo(materiaSel, 'nombre')}${seccion ? ` · Sección ${seccion}` : ''}`
+              : 'Seleccione sede, período, módulo y sección para cargar la lista.'
           }
           right={
             <Btn variant="outline" size="sm" icon="printer">
@@ -264,27 +308,27 @@ export function Notas() {
               ) : (
                 filas.map((e, i) => {
                   const n = Number(e._nota)
+                  const ro = bloqueada(campo(e, 'obs_notas'))
                   return (
-                    <tr key={campo(e, 'cedula', 'cedula_estudiante', 'ci') || i}>
+                    <tr key={campo(e, 'cod_inscripcion') || i}>
                       <td className="num muted">{i + 1}</td>
                       <td>
                         <div style={{ fontWeight: 600 }}>
-                          {campo(e, 'nombre', 'nombres', 'nom_estudiante')}{' '}
-                          {campo(e, 'apellido', 'apellidos', 'ape_estudiante')}
+                          {campo(e, 'nom_estudiante')} {campo(e, 'ape_estudiante')}
                         </div>
                         <div className="muted num" style={{ fontSize: '0.76rem' }}>
-                          C.I. {campo(e, 'cedula', 'cedula_estudiante', 'ci')}
+                          C.I. {campo(e, 'cedula_estudiante')}
+                          {campo(e, 'obs_notas') ? ` · ${campo(e, 'obs_notas')}` : ''}
                         </div>
                       </td>
-                      <td className="muted">{campo(e, 'correo', 'email')}</td>
-                      <td className="muted num">
-                        {campo(e, 'tlf', 'telefono', 'tel_cel_estudiante')}
-                      </td>
+                      <td className="muted">{campo(e, 'email')}</td>
+                      <td className="muted num">{campo(e, 'tel_cel_estudiante')}</td>
                       <td>
                         <input
                           className="grade-input"
                           value={e._nota}
                           maxLength={2}
+                          disabled={ro}
                           onChange={(ev) => setNota(i, ev.target.value)}
                           style={
                             n > 0 && n < 10
