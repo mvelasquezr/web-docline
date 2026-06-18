@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Icon } from '@/components/Icon'
-import { Card, Field, Plain } from '@/components/docline-ui'
+import { Card } from '@/components/docline-ui'
 import { useAuth } from '@/lib/auth'
 import { Notas } from './panel/Notas'
 import { MiCuenta } from './panel/MiCuenta'
 import { Constancias } from './panel/Constancias'
+import { Inscripcion } from './panel/Inscripcion'
+import { Inicio } from './panel/Inicio'
+import { Foto } from './panel/Foto'
 
 interface NavItem {
   id: string
@@ -182,64 +185,24 @@ export function Panel() {
           <div className="content-inner" key={active}>
             {active === 'notas' ? (
               <Notas />
+            ) : active === 'inscripcion' ? (
+              <Inscripcion />
             ) : active === 'const-est' ? (
               <Constancias tipo="estudios" />
             ) : active === 'const-tra' ? (
               <Constancias tipo="trabajo" />
             ) : active === 'cuenta' ? (
               <MiCuenta correoActual={correo} />
+            ) : active === 'foto' ? (
+              <Foto onNav={setActive} />
             ) : active === 'inicio' ? (
-              <Inicio
-                nombre={nombre}
-                cedula={cedula}
-                email={correo}
-                rol={esEstudiante ? 'Estudiante' : esDocente ? 'Docente' : 'Empleado'}
-              />
+              <Inicio cuenta={cuenta} onNav={setActive} />
             ) : (
               <EnConstruccion titulo={crumb} />
             )}
           </div>
         </div>
       </main>
-    </div>
-  )
-}
-
-function Inicio({
-  nombre,
-  cedula,
-  email,
-  rol,
-}: {
-  nombre: string
-  cedula?: string
-  email?: string
-  rol: string
-}) {
-  return (
-    <div className="fade-in">
-      <div className="page-head">
-        <h1>Hola, {nombre || 'usuario'} 👋</h1>
-        <p>Bienvenido a DocLine.</p>
-      </div>
-      <Card>
-        <div className="card-body">
-          <div className="form-grid">
-            <Field label="Nombre">
-              <Plain value={nombre} />
-            </Field>
-            <Field label="Cédula">
-              <Plain value={cedula} />
-            </Field>
-            <Field label="Correo">
-              <Plain value={email} />
-            </Field>
-            <Field label="Condición">
-              <Plain value={<span className="badge badge-muted">{rol}</span>} />
-            </Field>
-          </div>
-        </div>
-      </Card>
     </div>
   )
 }
