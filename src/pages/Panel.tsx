@@ -5,6 +5,7 @@ import { Card, Field, Plain } from '@/components/docline-ui'
 import { useAuth } from '@/lib/auth'
 import { Notas } from './panel/Notas'
 import { MiCuenta } from './panel/MiCuenta'
+import { Constancias } from './panel/Constancias'
 
 interface NavItem {
   id: string
@@ -181,6 +182,10 @@ export function Panel() {
           <div className="content-inner" key={active}>
             {active === 'notas' ? (
               <Notas />
+            ) : active === 'const-est' ? (
+              <Constancias tipo="estudios" />
+            ) : active === 'const-tra' ? (
+              <Constancias tipo="trabajo" />
             ) : active === 'cuenta' ? (
               <MiCuenta correoActual={correo} />
             ) : active === 'inicio' ? (

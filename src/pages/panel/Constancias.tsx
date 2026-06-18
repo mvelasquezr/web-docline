@@ -1,197 +1,229 @@
-import { useEffect, useState } from 'react'
-import { Download, FileText, QrCode } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useState } from 'react'
+import { Card, Btn, InfoBanner } from '@/components/docline-ui'
+import { Icon } from '@/components/Icon'
 import { api } from '@/lib/api'
 import { descargarPdfBase64 } from '@/lib/descargas'
 import { mensajeDeError } from '@/lib/parseError'
-import { hrefSeguro } from '@/lib/urls'
-import type { ApiData, ConstanciaGenerarResponse, ConstanciaItem } from '@/lib/types'
 
-const TIPOS_ESTUDIO = [
-  { id: 'estudios', label: 'Constancia de Estudios' },
-  { id: 'buena_conducta', label: 'Buena Conducta' },
-  { id: 'inscripcion', label: 'Constancia de Inscripción' },
-  { id: 'notas', label: 'Notas Definitivas' },
-]
-
-async function obtenerConstancias(): Promise<ConstanciaItem[]> {
-  const { data } = await api.get<ApiData<ConstanciaItem[]>>('/constancias')
-  return data.data
+interface Doc {
+  value: string
+  label: string
+  desc: string
+  icon: string
 }
 
-export function Constancias({ esEstudiante }: { esEstudiante: boolean }) {
-  const [lista, setLista] = useState<ConstanciaItem[]>([])
-  const [seleccion, setSeleccion] = useState<string[]>(['estudios'])
+/** Tipos de constancia de estudios — `value` = tipo legacy que espera SICE/VConstancia. */
+const DOCS_ESTUDIOS: Doc[] = [
+  {
+    value: 'Constancia de Estudios',
+    label: 'Constancia de Estudios',
+    desc: 'Acredita tu condición de estudiante regular.',
+    icon: 'graduation',
+  },
+  {
+    value: 'Buena Conducta',
+    label: 'Constancia de Buena Conducta',
+    desc: 'Certifica conducta intachable en la institución.',
+    icon: 'shield',
+  },
+  {
+    value: 'Constancia de Fundayacucho',
+    label: 'Constancia de Fundayacucho',
+    desc: 'Para trámites de beca Fundayacucho.',
+    icon: 'award',
+  },
+  {
+    value: 'Constancia de Inscripcion',
+    label: 'Constancia de Inscripción',
+    desc: 'Comprueba tu inscripción en el período activo.',
+    icon: 'fileCheck',
+  },
+  {
+    value: 'Reporte de Inscripcion',
+    label: 'Reporte de Inscripción',
+    desc: 'Detalle de asignaturas inscritas.',
+    icon: 'clipboard',
+  },
+  {
+    value: 'Notas Definitivas',
+    label: 'Récord de Notas por Trimestre',
+    desc: 'Notas definitivas agrupadas por trimestre.',
+    icon: 'fileText',
+  },
+  {
+    value: 'Record Unidad Curricular',
+    label: 'Récord de Notas por Trayecto',
+    desc: 'Notas por unidad curricular y trayecto.',
+    icon: 'bookOpen',
+  },
+]
+
+/** Tipos de constancia de trabajo (SIGESP). */
+const DOCS_TRABAJO: Doc[] = [
+  {
+    value: 'Constancia de Trabajo',
+    label: 'Constancia de Trabajo',
+    desc: 'Acredita tu relación laboral vigente.',
+    icon: 'briefcase',
+  },
+  {
+    value: 'Constancia Sueldo Integral',
+    label: 'Constancia de Sueldo Integral',
+    desc: 'Detalle del sueldo integral mensual.',
+    icon: 'fileText',
+  },
+  {
+    value: 'Constancia Sueldo Base',
+    label: 'Constancia de Sueldo Base',
+    desc: 'Detalle del sueldo base mensual.',
+    icon: 'fileText',
+  },
+  {
+    value: 'Constancia de Retencion FAOV',
+    label: 'Retención FAOV',
+    desc: 'Constancia de retenciones FAOV.',
+    icon: 'fileCheck',
+  },
+  {
+    value: 'Constancia de Retencion IPASME',
+    label: 'Retención IPASME',
+    desc: 'Constancia de retenciones IPASME.',
+    icon: 'fileCheck',
+  },
+  {
+    value: 'Relacion de Permisos',
+    label: 'Relación de Permisos',
+    desc: 'Permisos solicitados y aprobados.',
+    icon: 'clipboard',
+  },
+]
+
+interface GenerarResp {
+  pdf_base64: string
+  codigo_publico?: string
+  url_verificacion?: string
+}
+
+function DocCard({ doc, checked, onToggle }: { doc: Doc; checked: boolean; onToggle: () => void }) {
+  return (
+    <div className={'doc-card' + (checked ? ' checked' : '')} onClick={onToggle}>
+      <div className="dc-icon">
+        <Icon name={doc.icon} size={17} />
+      </div>
+      <div className="dc-text">
+        <b>{doc.label}</b>
+        <span>{doc.desc}</span>
+      </div>
+      <input type="checkbox" className="cbx" checked={checked} readOnly tabIndex={-1} />
+    </div>
+  )
+}
+
+export function Constancias({ tipo }: { tipo: 'estudios' | 'trabajo' }) {
+  const docs = tipo === 'estudios' ? DOCS_ESTUDIOS : DOCS_TRABAJO
+  const endpoint = tipo === 'estudios' ? '/constancias/estudios' : '/constancias/trabajo'
+  const [sel, setSel] = useState<Set<string>>(new Set())
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
-  const [ultimoQr, setUltimoQr] = useState<string | null>(null)
-  const [cargandoLista, setCargandoLista] = useState(true)
-  const [errorLista, setErrorLista] = useState('')
+  const [resultado, setResultado] = useState<{ codigo?: string; url?: string } | null>(null)
 
-  // Carga inicial: el setState solo ocurre en callbacks asíncronos para no
-  // disparar renders en cascada dentro del cuerpo del efecto.
-  useEffect(() => {
-    let activo = true
-    obtenerConstancias()
-      .then((items) => activo && setLista(items))
-      .catch(
-        (err) =>
-          activo && setErrorLista(mensajeDeError(err, 'No se pudieron cargar las constancias.'))
-      )
-      .finally(() => activo && setCargandoLista(false))
-    return () => {
-      activo = false
-    }
-  }, [])
-
-  // Recarga manual (botón "Reintentar" y tras generar una constancia).
-  async function recargar() {
-    setCargandoLista(true)
-    setErrorLista('')
-    try {
-      setLista(await obtenerConstancias())
-    } catch (err) {
-      setErrorLista(mensajeDeError(err, 'No se pudieron cargar las constancias.'))
-    } finally {
-      setCargandoLista(false)
-    }
+  const toggle = (v: string) => {
+    const n = new Set(sel)
+    if (n.has(v)) n.delete(v)
+    else n.add(v)
+    setSel(n)
+    setResultado(null)
   }
 
-  function toggle(id: string) {
-    setSeleccion((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-  }
-
-  async function generar() {
+  async function descargar() {
+    if (sel.size === 0) return
     setError('')
+    setResultado(null)
     setCargando(true)
     try {
-      const endpoint = esEstudiante ? '/constancias/estudios' : '/constancias/trabajo'
-      const { data } = await api.post<ConstanciaGenerarResponse>(endpoint, {
-        data: seleccion.join(','),
-      })
-      descargarPdfBase64(data.pdf_base64, `constancia-${data.codigo_publico}.pdf`)
-      const base = import.meta.env.VITE_API_URL ?? ''
-      setUltimoQr(`${base}/verificar/${encodeURIComponent(data.codigo_publico)}/qr`)
-      await recargar()
-    } catch (err) {
-      setError(mensajeDeError(err, 'No se pudo generar la constancia.'))
+      const { data } = await api.post<GenerarResp>(endpoint, { data: [...sel].join(',') })
+      if (data.pdf_base64) {
+        descargarPdfBase64(data.pdf_base64, `constancia-${data.codigo_publico ?? tipo}.pdf`)
+      }
+      setResultado({ codigo: data.codigo_publico, url: data.url_verificacion })
+    } catch (e) {
+      setError(mensajeDeError(e, 'No se pudo generar la constancia.'))
     } finally {
       setCargando(false)
     }
   }
 
+  const count = sel.size
   return (
-    <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <FileText className="size-5" /> Generar{' '}
-            {esEstudiante ? 'constancia de estudios' : 'constancia de trabajo'}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-          {esEstudiante && (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {TIPOS_ESTUDIO.map((t) => (
-                <label
-                  key={t.id}
-                  htmlFor={`tipo-${t.id}`}
-                  className="flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
-                >
-                  <input
-                    id={`tipo-${t.id}`}
-                    type="checkbox"
-                    checked={seleccion.includes(t.id)}
-                    onChange={() => toggle(t.id)}
-                  />
-                  {t.label}
-                </label>
-              ))}
-            </div>
-          )}
-          <Button
-            onClick={generar}
-            disabled={cargando || (esEstudiante && seleccion.length === 0)}
-            aria-busy={cargando}
+    <div className="fade-in">
+      <div className="page-head">
+        <h1>{tipo === 'estudios' ? 'Constancias de estudios' : 'Constancias de trabajo'}</h1>
+        <p>
+          {tipo === 'estudios'
+            ? 'Genera constancias académicas oficiales de tu condición de estudiante.'
+            : 'Genera constancias laborales del personal.'}
+        </p>
+      </div>
+
+      <InfoBanner>
+        Selecciona uno o varios documentos y descárgalos en PDF. Las constancias se emiten con firma
+        digital institucional y código de verificación.
+      </InfoBanner>
+
+      {error && (
+        <div className="info-banner" style={{ marginTop: '1.4rem', color: 'var(--destructive)' }}>
+          <Icon name="info" size={18} />
+          {error}
+        </div>
+      )}
+      {resultado && (
+        <div className="info-banner" style={{ marginTop: '1.4rem' }}>
+          <Icon name="check" size={18} />
+          <span>
+            Constancia generada y descargada.
+            {resultado.codigo ? ` Código de verificación: ${resultado.codigo}` : ''}
+          </span>
+        </div>
+      )}
+
+      <Card style={{ marginTop: '1.4rem' }}>
+        <div className="card-body">
+          <div className="doc-grid">
+            {docs.map((d) => (
+              <DocCard
+                key={d.value}
+                doc={d}
+                checked={sel.has(d.value)}
+                onToggle={() => toggle(d.value)}
+              />
+            ))}
+          </div>
+        </div>
+        <div className="card-foot">
+          <span className="left">
+            {count === 0 ? (
+              'Ningún documento seleccionado'
+            ) : (
+              <span>
+                <b style={{ color: 'var(--foreground)' }}>{count}</b> documento
+                {count > 1 ? 's' : ''} seleccionado
+                {count > 1 ? 's' : ''}
+              </span>
+            )}
+          </span>
+          <div className="grow" />
+          <Btn variant="ghost" onClick={() => setSel(new Set())} disabled={count === 0 || cargando}>
+            Limpiar
+          </Btn>
+          <Btn
+            variant="primary"
+            icon="download"
+            onClick={descargar}
+            disabled={count === 0 || cargando}
           >
-            <Download className="size-4" aria-hidden="true" />{' '}
-            {cargando ? 'Generando…' : 'Descargar PDF'}
-          </Button>
-
-          {ultimoQr && (
-            <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3">
-              <img src={ultimoQr} alt="QR de verificación" className="size-24" />
-              <div className="text-sm text-muted-foreground">
-                <p className="flex items-center gap-1 font-medium text-foreground">
-                  <QrCode className="size-4" /> Código QR de verificación
-                </p>
-                <p>Incluido en la constancia para validarla públicamente.</p>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Mis constancias emitidas</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {cargandoLista ? (
-            <p className="text-sm text-muted-foreground">Cargando constancias…</p>
-          ) : errorLista ? (
-            <div className="space-y-3">
-              <Alert variant="destructive">
-                <AlertDescription>{errorLista}</AlertDescription>
-              </Alert>
-              <Button variant="outline" size="sm" onClick={recargar}>
-                Reintentar
-              </Button>
-            </div>
-          ) : lista.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Aún no ha generado constancias.</p>
-          ) : (
-            <ul className="divide-y">
-              {lista.map((c) => {
-                const href = hrefSeguro(c.url_verificacion)
-                return (
-                  <li
-                    key={c.codigo_publico}
-                    className="flex items-center justify-between gap-3 py-2.5 text-sm"
-                  >
-                    <div>
-                      <p className="font-medium capitalize">{c.tipo}</p>
-                      <p className="text-xs text-muted-foreground">{c.fecha_emision}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {c.anulada && <Badge variant="destructive">Anulada</Badge>}
-                      {href ? (
-                        <a
-                          href={href}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-primary hover:underline"
-                        >
-                          Verificar
-                        </a>
-                      ) : (
-                        <span className="text-muted-foreground">Sin enlace</span>
-                      )}
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-        </CardContent>
+            Descargar {count > 0 ? `(${count})` : ''}
+          </Btn>
+        </div>
       </Card>
     </div>
   )
