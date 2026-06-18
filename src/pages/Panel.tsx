@@ -7,6 +7,7 @@ import { Notas } from './panel/Notas'
 import { MiCuenta } from './panel/MiCuenta'
 import { Constancias } from './panel/Constancias'
 import { Inscripcion } from './panel/Inscripcion'
+import { Expediente } from './panel/Expediente'
 import { Inicio } from './panel/Inicio'
 import { Foto } from './panel/Foto'
 
@@ -185,6 +186,8 @@ export function Panel() {
           <div className="content-inner" key={active}>
             {active === 'notas' ? (
               <Notas />
+            ) : active === 'expediente' ? (
+              <Expediente />
             ) : active === 'inscripcion' ? (
               <Inscripcion />
             ) : active === 'const-est' ? (
