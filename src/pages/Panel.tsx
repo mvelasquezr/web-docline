@@ -75,10 +75,12 @@ export function Panel() {
   const [active, setActive] = useState('inicio')
   const [dark, setDark] = useState(false)
 
-  const persona = cuenta?.persona
-  const esEstudiante = persona?.es_estudiante ?? false
-  const esDocente = persona?.es_docente ?? false
-  const nombre = `${persona?.nombres ?? ''} ${persona?.apellidos ?? ''}`.trim()
+  // La cuenta del directorio viene plana (es_docente/es_estudiante/nombres/… al tope).
+  const esEstudiante = cuenta?.es_estudiante ?? false
+  const esDocente = cuenta?.es_docente ?? false
+  const nombre = `${cuenta?.nombres ?? ''} ${cuenta?.apellidos ?? ''}`.trim()
+  const cedula = cuenta?.cedula
+  const correo = cuenta?.correo ?? cuenta?.email
 
   const nav = useMemo(() => construirNav(esEstudiante, esDocente), [esEstudiante, esDocente])
   const crumb =
@@ -149,8 +151,8 @@ export function Panel() {
               <Icon name="user" size={16} />
             </div>
             <div className="meta">
-              <b>{nombre || cuenta?.email}</b>
-              <span className="num">C.I. {persona?.cedula}</span>
+              <b>{nombre || correo}</b>
+              <span className="num">C.I. {cedula}</span>
             </div>
             <Icon name="chevronsUpDown" size={15} className="chev" />
           </div>
@@ -181,8 +183,8 @@ export function Panel() {
             ) : active === 'inicio' ? (
               <Inicio
                 nombre={nombre}
-                cedula={persona?.cedula}
-                email={cuenta?.email}
+                cedula={cedula}
+                email={correo}
                 rol={esEstudiante ? 'Estudiante' : esDocente ? 'Docente' : 'Empleado'}
               />
             ) : (

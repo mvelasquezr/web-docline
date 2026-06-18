@@ -65,7 +65,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   async function login(email: string, password: string) {
     const { data } = await api.post<LoginResponse>('/auth/login', { email, password })
     tokenStore.set(data.access_token, data.refresh_token)
-    setCuenta(data.cuenta)
+    // El login devuelve `directorio`; se usa de inmediato y /auth/me lo confirma.
+    if (data.directorio) {
+      setCuenta(data.directorio)
+    } else {
+      await refrescarCuenta()
+    }
   }
 
   async function logout() {

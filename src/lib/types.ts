@@ -10,10 +10,21 @@ export interface PersonaDTO {
   es_docente: boolean
 }
 
+/** Cuenta/identidad del directorio. El backend la devuelve PLANA (sin envoltura
+ * `persona`): /auth/me → { data: CuentaDTO }, login → { directorio: CuentaDTO }. */
 export interface CuentaDTO {
   id: number
-  email: string
-  estado: number
+  cedula: string
+  nombres: string
+  apellidos: string
+  correo: string
+  tipo: number
+  estado_cuenta?: number
+  foto_url: string | null
+  es_estudiante: boolean
+  es_docente: boolean
+  /** Compat: no lo envía el backend; se mantiene opcional. */
+  email?: string
   persona?: PersonaDTO
 }
 
@@ -27,7 +38,7 @@ export interface LoginResponse {
   refresh_token: string
   token_type: string
   expires_in: number
-  cuenta: CuentaDTO
+  directorio: CuentaDTO
 }
 
 export interface RefreshResponse {
