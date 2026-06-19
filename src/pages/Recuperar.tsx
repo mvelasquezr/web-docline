@@ -294,7 +294,7 @@ export function Recuperar() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="correo@uptos.edu.ve"
+              placeholder="correo@unem.edu.ve"
               autoComplete="username"
             />
           </div>

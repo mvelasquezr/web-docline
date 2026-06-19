@@ -117,7 +117,7 @@ export function Panel() {
           </div>
           <div className="wordmark">
             <b>DocLine</b>
-            <span>UPTOS · C. Russián</span>
+            <span>UNEM · Samuel Robinson</span>
           </div>
         </div>
 

@@ -293,7 +293,7 @@ export function Registro() {
                 type="email"
                 value={correo}
                 onChange={(e) => setCorreo(e.target.value)}
-                placeholder="correo@uptos.edu.ve"
+                placeholder="correo@unem.edu.ve"
                 autoComplete="email"
               />
             </div>
@@ -306,7 +306,7 @@ export function Registro() {
                 type="email"
                 value={correoC}
                 onChange={(e) => setCorreoC(e.target.value)}
-                placeholder="correo@uptos.edu.ve"
+                placeholder="correo@unem.edu.ve"
                 autoComplete="email"
               />
             </div>

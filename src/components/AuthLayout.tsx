@@ -68,7 +68,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           <Wordmark />
           <div className="wm">
             <b>DocLine</b>
-            <span>UPTOS · C. Russián</span>
+            <span>UNEM · Samuel Robinson</span>
           </div>
         </div>
         <div className="ab-mid">
@@ -92,7 +92,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
           </div>
         </div>
         <div className="ab-foot">
-          <b>U.P.T. del Oeste de Sucre «Clodosbaldo Russián»</b>
+          <b>Universidad Nacional Experimental del Magisterio Samuel Robinson</b>
           Control de Estudios · Sede Cumaná · Estado Sucre
         </div>
       </aside>
@@ -104,7 +104,7 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             <Wordmark size={18} />
             <div>
               <b>DocLine</b>
-              <span>UPTOS · C. Russián</span>
+              <span>UNEM · Samuel Robinson</span>
             </div>
           </div>
           {children}

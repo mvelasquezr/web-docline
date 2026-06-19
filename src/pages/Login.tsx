@@ -59,7 +59,7 @@ export function Login() {
               type="email"
               value={correo}
               onChange={(e) => setCorreo(e.target.value)}
-              placeholder="correo@uptos.edu.ve"
+              placeholder="correo@unem.edu.ve"
               autoComplete="username"
             />
           </div>

@@ -107,7 +107,7 @@ export function Verificar() {
               </div>
               <div className="vt">
                 <b>Documento válido</b>
-                <span>Emitido por la UPTOS · firma digital verificada</span>
+                <span>Emitido por la UNEM · firma digital verificada</span>
               </div>
             </div>
             <div className="vr-body">

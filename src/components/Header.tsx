@@ -10,11 +10,9 @@ export function Header({ children }: { children?: ReactNode }) {
         </div>
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold leading-tight sm:text-base">
-            Universidad Politécnica Territorial del Oeste de Sucre
+            Universidad Nacional Experimental del Magisterio Samuel Robinson
           </p>
-          <p className="truncate text-xs text-muted-foreground">
-            «Clodosbaldo Russián» · Documentos en Línea
-          </p>
+          <p className="truncate text-xs text-muted-foreground">UNEM · Documentos en Línea</p>
         </div>
         {children}
       </div>
