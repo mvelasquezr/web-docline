@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Card, CardHead, Btn, Badge } from '@/components/docline-ui'
 import { Icon } from '@/components/Icon'
 import { api } from '@/lib/api'
 import { descargarPdfBase64 } from '@/lib/descargas'
 import { mensajeDeError } from '@/lib/parseError'
+import { getFotoDataUrl } from '@/lib/perfil'
 import type { CuentaDTO, CarnetResponse } from '@/lib/types'
 
 function DataRow({ k, v, mono, full }: { k: string; v?: string; mono?: boolean; full?: boolean }) {
@@ -25,6 +26,17 @@ export function Inicio({
 }) {
   const [generando, setGenerando] = useState(false)
   const [error, setError] = useState('')
+  const [foto, setFoto] = useState<string | null>(null)
+
+  useEffect(() => {
+    let vivo = true
+    void getFotoDataUrl().then((url) => {
+      if (vivo) setFoto(url)
+    })
+    return () => {
+      vivo = false
+    }
+  }, [])
 
   const nombre = `${cuenta?.nombres ?? ''} ${cuenta?.apellidos ?? ''}`.trim()
   const primerNombre = (cuenta?.nombres ?? '').split(' ')[0] || 'usuario'
@@ -72,9 +84,9 @@ export function Inicio({
               flexShrink: 0,
             }}
           >
-            {cuenta?.foto_url ? (
+            {foto ? (
               <img
-                src={cuenta.foto_url}
+                src={foto}
                 alt=""
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />

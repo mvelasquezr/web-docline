@@ -1,18 +1,30 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Card, Btn } from '@/components/docline-ui'
 import { Icon } from '@/components/Icon'
 import { api } from '@/lib/api'
 import { mensajeDeError } from '@/lib/parseError'
+import { getFotoDataUrl } from '@/lib/perfil'
 import { useAuth } from '@/lib/auth'
 
 /** Cambiar foto de perfil (dropzone) → POST /perfil/foto (multipart) sobre MinIO. */
 export function Foto({ onNav }: { onNav: (id: string) => void }) {
-  const { cuenta, refrescarCuenta } = useAuth()
-  const [preview, setPreview] = useState<string | null>(cuenta?.foto_url ?? null)
+  const { refrescarCuenta } = useAuth()
+  const [preview, setPreview] = useState<string | null>(null)
   const [archivo, setArchivo] = useState<File | null>(null)
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
+
+  // Foto actual en base64 (no hay URL pública) — solo si el usuario no eligió otra.
+  useEffect(() => {
+    let vivo = true
+    void getFotoDataUrl().then((url) => {
+      if (vivo && url) setPreview((actual) => actual ?? url)
+    })
+    return () => {
+      vivo = false
+    }
+  }, [])
 
   function elegir(file?: File) {
     if (!file || !file.type.startsWith('image/')) return
