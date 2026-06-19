@@ -48,7 +48,7 @@ export function Btn({
   style,
 }: {
   variant?: BtnVariant
-  size?: 'sm'
+  size?: 'sm' | 'lg'
   icon?: string
   children?: ReactNode
   onClick?: () => void

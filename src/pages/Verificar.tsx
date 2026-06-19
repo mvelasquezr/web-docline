@@ -1,104 +1,154 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { AxiosError } from 'axios'
-import { BadgeCheck, ShieldX, WifiOff } from 'lucide-react'
-import { AuthShell } from '@/components/AuthShell'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
+import { Btn, Field } from '@/components/docline-ui'
+import { Icon } from '@/components/Icon'
 import { api } from '@/lib/api'
+import { mensajeDeError } from '@/lib/parseError'
 import type { ConstanciaInfo, VerificarResponse } from '@/lib/types'
 
+type Resultado = { ok: true; data: ConstanciaInfo; codigo: string } | { ok: false } | null
+
+/**
+ * Validar documento por código. En `/verificar/:codigo` verifica automáticamente
+ * (destino del QR); en `/validar` muestra el campo para escribir el código.
+ */
 export function Verificar() {
-  const { codigo } = useParams<{ codigo: string }>()
-  const [estado, setEstado] = useState<'cargando' | 'valida' | 'invalida' | 'error'>('cargando')
-  const [info, setInfo] = useState<ConstanciaInfo | null>(null)
-  const [intento, setIntento] = useState(0)
+  const { codigo: codigoParam } = useParams<{ codigo: string }>()
+  const [codigo, setCodigo] = useState(codigoParam ?? '')
+  const [resultado, setResultado] = useState<Resultado>(null)
+  const [cargando, setCargando] = useState(false)
+  const [error, setError] = useState('')
 
-  useEffect(() => {
-    let activo = true
-    api
-      .get<VerificarResponse>(`/verificar/${codigo}`)
-      .then(({ data }) => {
-        if (!activo) return
-        setInfo(data.constancia)
-        setEstado('valida')
-      })
-      .catch((err) => {
-        if (!activo) return
-        // 4xx → la constancia no existe / fue anulada. Timeout, red o 5xx → error recuperable.
-        const status = err instanceof AxiosError ? err.response?.status : undefined
-        setEstado(status && status >= 400 && status < 500 ? 'invalida' : 'error')
-      })
-    return () => {
-      activo = false
+  async function verificar(c: string) {
+    const cod = c.trim()
+    if (!cod) return
+    setError('')
+    setResultado(null)
+    setCargando(true)
+    try {
+      const { data } = await api.get<VerificarResponse>(`/verificar/${encodeURIComponent(cod)}`)
+      setResultado({ ok: true, data: data.constancia, codigo: cod })
+    } catch (err) {
+      const status = err instanceof AxiosError ? err.response?.status : undefined
+      if (status && status >= 400 && status < 500) {
+        setResultado({ ok: false })
+      } else {
+        setError(mensajeDeError(err, 'No se pudo verificar el documento. Intente de nuevo.'))
+      }
+    } finally {
+      setCargando(false)
     }
-  }, [codigo, intento])
+  }
+
+  // Si llega por QR (con :codigo), verifica al cargar (diferido para no llamar a
+  // setState de forma síncrona dentro del efecto).
+  useEffect(() => {
+    if (!codigoParam) return
+    const t = setTimeout(() => void verificar(codigoParam), 0)
+    return () => clearTimeout(t)
+  }, [codigoParam])
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    void verificar(codigo)
+  }
 
   return (
-    <AuthShell>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-xl">Verificación de constancia</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {estado === 'cargando' && <p className="text-muted-foreground">Verificando…</p>}
+    <>
+      <div className="auth-head">
+        <span className="eyebrow">
+          <Icon name="shield" size={15} /> Verificación pública
+        </span>
+        <h2>Validar documento</h2>
+        <p>
+          Introduce el código de verificación impreso en el documento para comprobar su
+          autenticidad.
+        </p>
+      </div>
 
-          {estado === 'error' && (
-            <div className="flex flex-col items-center gap-3 py-4 text-center">
-              <WifiOff className="size-14 text-muted-foreground" />
-              <p className="font-medium">No se pudo verificar</p>
-              <p className="text-sm text-muted-foreground">
-                Hubo un problema de conexión con el servidor. Intente nuevamente.
-              </p>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setEstado('cargando')
-                  setIntento((n) => n + 1)
-                }}
-              >
-                Reintentar
-              </Button>
-            </div>
-          )}
+      <form className="auth-form" onSubmit={submit}>
+        <Field label="Código de verificación">
+          <input
+            className="input code-input"
+            value={codigo}
+            onChange={(e) => {
+              setCodigo(e.target.value)
+              setResultado(null)
+            }}
+            placeholder="XXXX-XXXX-XXXX"
+            maxLength={40}
+          />
+        </Field>
 
-          {estado === 'invalida' && (
-            <div className="flex flex-col items-center gap-3 py-4 text-center">
-              <ShieldX className="size-14 text-destructive" />
-              <p className="font-medium text-destructive">Constancia no válida</p>
-              <p className="text-sm text-muted-foreground">
-                El documento no existe, fue anulado o el código es inválido.
-              </p>
-            </div>
-          )}
+        <Btn
+          variant="primary"
+          size="lg"
+          type="submit"
+          icon="search"
+          style={{ width: '100%' }}
+          disabled={cargando || codigo.trim() === ''}
+        >
+          {cargando ? 'Verificando…' : 'Verificar documento'}
+        </Btn>
 
-          {estado === 'valida' && info && (
-            <div className="space-y-4">
-              <div className="flex flex-col items-center gap-2 py-2 text-center">
-                <BadgeCheck className="size-14 text-green-600" />
-                <Badge variant="success">Documento auténtico</Badge>
+        {error && (
+          <div className="info-banner" style={{ color: 'var(--destructive)' }}>
+            <Icon name="info" size={18} />
+            {error}
+          </div>
+        )}
+
+        {resultado?.ok && (
+          <div className="verify-result">
+            <div className="vr-head ok">
+              <div className="vic">
+                <Icon name="check" size={20} />
               </div>
-              <dl className="divide-y rounded-lg border text-sm">
-                <Fila termino="Tipo" valor={info.tipo} />
-                <Fila termino="Titular" valor={info.titular} />
-                <Fila termino="Cédula" valor={info.cedula} />
-                <Fila termino="Fecha de emisión" valor={info.fecha_emision} />
-              </dl>
+              <div className="vt">
+                <b>Documento válido</b>
+                <span>Emitido por la UPTOS · firma digital verificada</span>
+              </div>
             </div>
-          )}
-        </CardContent>
-      </Card>
-    </AuthShell>
-  )
-}
+            <div className="vr-body">
+              <div className="vr-row">
+                <span className="k">Tipo</span>
+                <span className="v">{resultado.data.tipo}</span>
+              </div>
+              <div className="vr-row">
+                <span className="k">Titular</span>
+                <span className="v">{resultado.data.titular}</span>
+              </div>
+              <div className="vr-row">
+                <span className="k">Cédula</span>
+                <span className="v mono">{resultado.data.cedula}</span>
+              </div>
+              <div className="vr-row">
+                <span className="k">Fecha de emisión</span>
+                <span className="v">{resultado.data.fecha_emision}</span>
+              </div>
+              <div className="vr-row">
+                <span className="k">Código</span>
+                <span className="v mono">{resultado.codigo}</span>
+              </div>
+            </div>
+          </div>
+        )}
 
-function Fila({ termino, valor }: { termino: string; valor: string }) {
-  return (
-    <div className="flex items-center justify-between gap-4 px-4 py-2.5">
-      <dt className="text-muted-foreground">{termino}</dt>
-      <dd className="font-medium capitalize">{valor}</dd>
-    </div>
+        {resultado && !resultado.ok && (
+          <div className="verify-result">
+            <div className="vr-head bad">
+              <div className="vic">
+                <Icon name="x" size={20} />
+              </div>
+              <div className="vt">
+                <b>Código no encontrado</b>
+                <span>El documento no existe, fue anulado o el código es inválido.</span>
+              </div>
+            </div>
+          </div>
+        )}
+      </form>
+    </>
   )
 }

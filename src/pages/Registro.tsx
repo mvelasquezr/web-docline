@@ -1,269 +1,396 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
-import { CheckCircle2, ShieldCheck } from 'lucide-react'
-import { AuthShell } from '@/components/AuthShell'
-import { SeleccionPalabras } from '@/components/SeleccionPalabras'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Btn, Field, Badge } from '@/components/docline-ui'
+import { Icon } from '@/components/Icon'
+import { PwInput } from '@/components/PwInput'
 import { api } from '@/lib/api'
 import { mensajeDeError } from '@/lib/parseError'
-import type { RegistroIniciarResponse } from '@/lib/types'
+import { buscarPersonaRegistro, fotoDataUrl } from '@/lib/registro'
+import type { PersonaRegistro, RegistroIniciarResponse } from '@/lib/types'
 
-type Paso = 'datos' | 'semilla' | 'confirmar' | 'listo'
+type Paso = 'buscar' | 'datos' | 'frase' | 'verificar' | 'confirmar' | 'listo'
 
-const esquemaDatos = z
-  .object({
-    cedula: z
-      .string()
-      .min(1, 'Ingrese su cédula.')
-      .regex(/^\d+$/, 'La cédula debe contener solo números.'),
-    email: z.string().min(1, 'Ingrese su correo.').email('Ingrese un correo válido.'),
-    password: z.string().min(8, 'La clave debe tener al menos 8 caracteres.'),
-    confirmar: z.string().min(1, 'Confirme su clave.'),
-  })
-  .refine((d) => d.password === d.confirmar, {
-    message: 'Las claves no coinciden.',
-    path: ['confirmar'],
-  })
-type DatosRegistro = z.infer<typeof esquemaDatos>
+/** Posiciones (1-based) de la frase de 12 que el usuario reescribe para confirmar. */
+const POS_CONFIRMAR = [3, 7, 11]
 
 export function Registro() {
   const navigate = useNavigate()
-  const [paso, setPaso] = useState<Paso>('datos')
-  const [error, setError] = useState('')
+  const [paso, setPaso] = useState<Paso>('buscar')
   const [cargando, setCargando] = useState(false)
+  const [error, setError] = useState('')
 
+  // buscar / confirmar persona
+  const [ci, setCi] = useState('')
+  const [persona, setPersona] = useState<PersonaRegistro | null>(null)
+  // datos de acceso
+  const [correo, setCorreo] = useState('')
+  const [correoC, setCorreoC] = useState('')
+  const [pw, setPw] = useState('')
+  const [pwC, setPwC] = useState('')
+  // frase semilla
   const [registroToken, setRegistroToken] = useState('')
-  const [candidatas, setCandidatas] = useState<string[]>([])
-  const [elegidas, setElegidas] = useState<string[]>([])
+  const [frase, setFrase] = useState<string[]>([])
   const [confirmToken, setConfirmToken] = useState<string | null>(null)
+  const [reescritura, setReescritura] = useState<Record<number, string>>({})
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<DatosRegistro>({ resolver: zodResolver(esquemaDatos) })
+  const correoOk = /.+@.+\..+/.test(correo) && correo === correoC
+  const pwOk = pw.length >= 8 && pw === pwC
+  const datosOk = correoOk && pwOk
+  const reescrituraOk = POS_CONFIRMAR.every((p) => (reescritura[p] ?? '').trim().length > 0)
 
-  function fallo(err: unknown, fallback: string) {
-    setError(mensajeDeError(err, fallback))
-  }
+  const banner = error && (
+    <div className="info-banner" style={{ color: 'var(--destructive)' }}>
+      <Icon name="info" size={18} />
+      {error}
+    </div>
+  )
 
-  async function onDatos(datos: DatosRegistro) {
+  async function buscar(e: FormEvent) {
+    e.preventDefault()
+    if (ci.length < 6) return
     setError('')
+    setCargando(true)
     try {
-      const { data } = await api.post<RegistroIniciarResponse>('/registro/iniciar', {
-        cedula: datos.cedula,
-        email: datos.email,
-        password: datos.password,
-      })
-      setRegistroToken(data.registro_token)
-      setCandidatas(data.palabras_candidatas)
-      setConfirmToken(data.confirmacion_token ?? null)
-      setPaso('semilla')
+      const p = await buscarPersonaRegistro(ci)
+      setPersona(p)
+      if (!p.ya_registrado) setPaso('datos')
     } catch (err) {
-      fallo(err, 'No se pudo iniciar el registro.')
+      setError(mensajeDeError(err, 'No se encontró la persona en el directorio institucional.'))
+    } finally {
+      setCargando(false)
     }
   }
 
-  function toggle(palabra: string) {
-    setElegidas((prev) =>
-      prev.includes(palabra) ? prev.filter((p) => p !== palabra) : [...prev, palabra]
+  function reset() {
+    setPersona(null)
+    setCorreo('')
+    setCorreoC('')
+    setPw('')
+    setPwC('')
+    setError('')
+    setPaso('buscar')
+  }
+
+  async function registrar(e: FormEvent) {
+    e.preventDefault()
+    if (!datosOk) return
+    setError('')
+    setCargando(true)
+    try {
+      const { data } = await api.post<RegistroIniciarResponse>('/registro/iniciar', {
+        cedula: ci,
+        email: correo,
+        password: pw,
+      })
+      setRegistroToken(data.registro_token)
+      setFrase(data.frase)
+      setConfirmToken(data.confirmacion_token ?? null)
+      setPaso('frase')
+    } catch (err) {
+      setError(mensajeDeError(err, 'No se pudo crear el registro.'))
+    } finally {
+      setCargando(false)
+    }
+  }
+
+  async function confirmarFrase(e: FormEvent) {
+    e.preventDefault()
+    if (!reescrituraOk) return
+    setError('')
+    setCargando(true)
+    try {
+      const confirmacion: Record<string, string> = {}
+      POS_CONFIRMAR.forEach((p) => {
+        confirmacion[String(p)] = reescritura[p].trim()
+      })
+      await api.post('/registro/seed', { registro_token: registroToken, confirmacion })
+      // En desarrollo el token de confirmación viene en la respuesta → activa de una vez.
+      if (confirmToken) {
+        await api.post('/registro/confirmar', { token: confirmToken })
+        setPaso('listo')
+      } else {
+        setPaso('confirmar')
+      }
+    } catch (err) {
+      setError(mensajeDeError(err, 'Las palabras no coinciden con tu frase. Verifícalas.'))
+    } finally {
+      setCargando(false)
+    }
+  }
+
+  // ---- Pantallas ----
+
+  if (paso === 'listo') {
+    return (
+      <>
+        <div className="recover-ok">
+          <div className="ic">
+            <Icon name="check" size={28} />
+          </div>
+          <h2 style={{ fontSize: '1.5rem', fontWeight: 700 }}>Cuenta creada</h2>
+          <p style={{ color: 'var(--muted-foreground)', marginTop: '0.5rem' }}>
+            Tu cuenta quedó activa. Ya puedes iniciar sesión con tu correo y tu clave.
+          </p>
+        </div>
+        <Btn
+          variant="primary"
+          size="lg"
+          icon="logout"
+          style={{ width: '100%', marginTop: '1.2rem' }}
+          onClick={() => navigate('/')}
+        >
+          Ir a iniciar sesión
+        </Btn>
+      </>
     )
   }
 
-  async function guardarSemilla() {
-    setError('')
-    setCargando(true)
-    try {
-      await api.post('/registro/seed', { registro_token: registroToken, palabras: elegidas })
-      setPaso('confirmar')
-    } catch (err) {
-      fallo(err, 'No se pudo guardar la frase semilla.')
-    } finally {
-      setCargando(false)
-    }
+  if (paso === 'confirmar') {
+    return (
+      <>
+        <div className="auth-head">
+          <span className="eyebrow">
+            <Icon name="mail" size={15} /> Último paso
+          </span>
+          <h2>Revisa tu correo</h2>
+          <p>Te enviamos un enlace de confirmación. Ábrelo para activar tu cuenta.</p>
+        </div>
+        <div className="auth-foot" style={{ marginTop: '0.5rem' }}>
+          <Link to="/">← Volver a iniciar sesión</Link>
+        </div>
+      </>
+    )
   }
 
-  async function confirmar() {
-    if (!confirmToken) return
-    setError('')
-    setCargando(true)
-    try {
-      await api.post('/registro/confirmar', { token: confirmToken })
-      setPaso('listo')
-    } catch (err) {
-      fallo(err, 'No se pudo confirmar la cuenta.')
-    } finally {
-      setCargando(false)
-    }
-  }
-
-  return (
-    <AuthShell>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-xl">Registro</CardTitle>
-          <CardDescription>
-            {paso === 'datos' && 'Verifique su identidad y cree su acceso.'}
-            {paso === 'semilla' && 'Elija y memorice 5 palabras (frase de recuperación).'}
-            {paso === 'confirmar' && 'Confirme su cuenta para finalizar.'}
-            {paso === 'listo' && '¡Registro completado!'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {error && (
-            <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-
-          {paso === 'datos' && (
-            <form onSubmit={handleSubmit(onDatos)} className="space-y-4" noValidate>
-              <div className="space-y-2">
-                <Label htmlFor="cedula">Cédula</Label>
-                <Input
-                  id="cedula"
-                  inputMode="numeric"
-                  placeholder="Solo números"
-                  aria-invalid={!!errors.cedula}
-                  aria-describedby={errors.cedula ? 'cedula-error' : undefined}
-                  {...register('cedula')}
+  if (paso === 'verificar') {
+    return (
+      <>
+        <div className="auth-head">
+          <span className="eyebrow">
+            <Icon name="shield" size={15} /> Confirma tu frase
+          </span>
+          <h2>Reescribe 3 palabras</h2>
+          <p>Para confirmar que la guardaste, escribe las palabras de las posiciones indicadas.</p>
+        </div>
+        <form className="auth-form" onSubmit={confirmarFrase}>
+          {banner}
+          <div className="seed-grid">
+            {POS_CONFIRMAR.map((p) => (
+              <div className="seed-cell" key={p}>
+                <span className="seed-num">{p}</span>
+                <input
+                  className="seed-input"
+                  value={reescritura[p] ?? ''}
+                  onChange={(e) => setReescritura((r) => ({ ...r, [p]: e.target.value }))}
+                  placeholder="palabra"
+                  autoComplete="off"
+                  spellCheck={false}
                 />
-                {errors.cedula && (
-                  <p id="cedula-error" className="text-sm text-destructive">
-                    {errors.cedula.message}
-                  </p>
-                )}
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="email">Correo institucional</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="usuario@uptos.edu.ve"
-                  aria-invalid={!!errors.email}
-                  aria-describedby={errors.email ? 'email-error' : undefined}
-                  {...register('email')}
-                />
-                {errors.email && (
-                  <p id="email-error" className="text-sm text-destructive">
-                    {errors.email.message}
-                  </p>
-                )}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">Clave (mínimo 8 caracteres)</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  aria-invalid={!!errors.password}
-                  aria-describedby={errors.password ? 'password-error' : undefined}
-                  {...register('password')}
-                />
-                {errors.password && (
-                  <p id="password-error" className="text-sm text-destructive">
-                    {errors.password.message}
-                  </p>
-                )}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="confirmar">Repita la clave</Label>
-                <Input
-                  id="confirmar"
-                  type="password"
-                  aria-invalid={!!errors.confirmar}
-                  aria-describedby={errors.confirmar ? 'confirmar-error' : undefined}
-                  {...register('confirmar')}
-                />
-                {errors.confirmar && (
-                  <p id="confirmar-error" className="text-sm text-destructive">
-                    {errors.confirmar.message}
-                  </p>
-                )}
-              </div>
-              <Button
-                type="submit"
-                className="w-full"
-                disabled={isSubmitting}
-                aria-busy={isSubmitting}
-              >
-                {isSubmitting ? 'Verificando…' : 'Continuar'}
-              </Button>
-            </form>
-          )}
-
-          {paso === 'semilla' && (
-            <div className="space-y-4">
-              <Alert>
-                <ShieldCheck className="size-4" />
-                <AlertDescription>
-                  Seleccione <strong>5 palabras</strong>. Anótelas en orden seguro: las necesitará
-                  para recuperar su clave. Seleccionadas: <strong>{elegidas.length}/5</strong>
-                </AlertDescription>
-              </Alert>
-              <SeleccionPalabras
-                palabras={candidatas}
-                seleccionadas={elegidas}
-                onToggle={toggle}
-                max={5}
-              />
-              <Button
-                className="w-full"
-                disabled={elegidas.length !== 5 || cargando}
-                onClick={guardarSemilla}
-                aria-busy={cargando}
-              >
-                {cargando ? 'Guardando…' : 'Guardar frase semilla'}
-              </Button>
-            </div>
-          )}
-
-          {paso === 'confirmar' && (
-            <div className="space-y-4">
-              <Alert>
-                <AlertDescription>
-                  Se envió un enlace de confirmación a su correo.{' '}
-                  {confirmToken && '(En desarrollo puede confirmar directamente.)'}
-                </AlertDescription>
-              </Alert>
-              {confirmToken && (
-                <Button
-                  className="w-full"
-                  disabled={cargando}
-                  onClick={confirmar}
-                  aria-busy={cargando}
-                >
-                  {cargando ? 'Confirmando…' : 'Confirmar cuenta ahora'}
-                </Button>
-              )}
-            </div>
-          )}
-
-          {paso === 'listo' && (
-            <div className="space-y-4 text-center">
-              <CheckCircle2 className="mx-auto size-12 text-green-600" />
-              <p className="text-sm text-muted-foreground">
-                Su cuenta está activa. Ya puede iniciar sesión.
-              </p>
-              <Button className="w-full" onClick={() => navigate('/')}>
-                Ir a iniciar sesión
-              </Button>
-            </div>
-          )}
-
-          <div className="mt-4 text-center text-sm">
-            <Link to="/" className="text-primary hover:underline">
-              Volver a iniciar sesión
-            </Link>
+            ))}
           </div>
-        </CardContent>
-      </Card>
-    </AuthShell>
+          <Btn
+            variant="primary"
+            size="lg"
+            type="submit"
+            icon="check"
+            style={{ width: '100%' }}
+            disabled={!reescrituraOk || cargando}
+          >
+            {cargando ? 'Verificando…' : 'Confirmar y crear cuenta'}
+          </Btn>
+        </form>
+        <div className="auth-foot">
+          <a onClick={() => setPaso('frase')}>← Ver la frase otra vez</a>
+        </div>
+      </>
+    )
+  }
+
+  if (paso === 'frase') {
+    return (
+      <>
+        <div className="auth-head">
+          <span className="eyebrow">
+            <Icon name="lock" size={15} /> Frase de recuperación
+          </span>
+          <h2>Anota estas 12 palabras</h2>
+          <p>
+            Son tu frase de recuperación. Guárdalas EN ORDEN y en un lugar seguro; no se volverán a
+            mostrar.
+          </p>
+        </div>
+        <div className="seed-grid">
+          {frase.map((w, i) => (
+            <div className="seed-cell" key={i}>
+              <span className="seed-num">{i + 1}</span>
+              <span className="seed-word">{w}</span>
+            </div>
+          ))}
+        </div>
+        <Btn
+          variant="primary"
+          size="lg"
+          icon="check"
+          style={{ width: '100%', marginTop: '1.05rem' }}
+          onClick={() => {
+            setReescritura({})
+            setPaso('verificar')
+          }}
+        >
+          Ya las anoté, continuar
+        </Btn>
+      </>
+    )
+  }
+
+  if (paso === 'datos' && persona) {
+    const foto = fotoDataUrl(persona.foto)
+    return (
+      <>
+        <div className="auth-head">
+          <span className="eyebrow">
+            <Icon name="user" size={15} /> Confirma tu identidad
+          </span>
+          <h2>Crear acceso</h2>
+          <p>Verifica que eres tú y define tus datos de acceso.</p>
+        </div>
+        <form className="auth-form" onSubmit={registrar}>
+          {banner}
+          <div className="reg-person">
+            {foto ? (
+              <img src={foto} alt="" />
+            ) : (
+              <div className="rp-ph">
+                <Icon name="user" size={26} />
+              </div>
+            )}
+            <div className="rp-info">
+              <b>
+                {persona.nombres} {persona.apellidos}
+              </b>
+              <span className="rp-ci">C.I. {persona.cedula}</span>
+              <div className="rp-tags">
+                {persona.type_str.map((t, i) => (
+                  <Badge key={t} variant={i === 0 ? 'primary' : 'outline'}>
+                    {t}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+            <button type="button" className="rp-change" onClick={reset}>
+              Cambiar
+            </button>
+          </div>
+
+          <div className="auth-divider">datos de acceso</div>
+
+          <Field label="Correo electrónico">
+            <div className="input-icon">
+              <Icon name="mail" size={16} />
+              <input
+                className="input"
+                type="email"
+                value={correo}
+                onChange={(e) => setCorreo(e.target.value)}
+                placeholder="correo@uptos.edu.ve"
+                autoComplete="email"
+              />
+            </div>
+          </Field>
+          <Field label="Confirmar correo">
+            <div className="input-icon">
+              <Icon name="mail" size={16} />
+              <input
+                className="input"
+                type="email"
+                value={correoC}
+                onChange={(e) => setCorreoC(e.target.value)}
+                placeholder="correo@uptos.edu.ve"
+                autoComplete="email"
+              />
+            </div>
+            {correoC.length > 0 && correo !== correoC && (
+              <span className="hint" style={{ color: 'var(--destructive)' }}>
+                Los correos no coinciden.
+              </span>
+            )}
+          </Field>
+          <Field label="Contraseña" hint="Mínimo 8 caracteres.">
+            <PwInput value={pw} onChange={setPw} autoComplete="new-password" />
+          </Field>
+          <Field label="Confirmar contraseña">
+            <PwInput value={pwC} onChange={setPwC} autoComplete="new-password" />
+            {pwC.length > 0 && pw !== pwC && (
+              <span className="hint" style={{ color: 'var(--destructive)' }}>
+                Las contraseñas no coinciden.
+              </span>
+            )}
+          </Field>
+
+          <Btn
+            variant="primary"
+            size="lg"
+            type="submit"
+            icon="check"
+            style={{ width: '100%' }}
+            disabled={!datosOk || cargando}
+          >
+            {cargando ? 'Creando…' : 'Continuar'}
+          </Btn>
+        </form>
+      </>
+    )
+  }
+
+  // paso === 'buscar'
+  return (
+    <>
+      <div className="auth-head">
+        <span className="eyebrow">
+          <Icon name="user" size={15} /> Crear cuenta
+        </span>
+        <h2>Regístrate</h2>
+        <p>Ingresa tu cédula para encontrar tus datos en el sistema.</p>
+      </div>
+      <form className="auth-form" onSubmit={buscar}>
+        {banner}
+        <Field label="Cédula de identidad">
+          <div className="search-group">
+            <div className="input-icon" style={{ flex: 1 }}>
+              <Icon name="user" size={16} />
+              <input
+                className="input"
+                value={ci}
+                autoFocus
+                onChange={(e) => {
+                  setCi(e.target.value.replace(/[^0-9]/g, ''))
+                  setPersona(null)
+                }}
+                placeholder="16818597"
+                maxLength={9}
+                inputMode="numeric"
+              />
+            </div>
+            <Btn variant="primary" type="submit" icon="search" disabled={ci.length < 6 || cargando}>
+              {cargando ? '…' : 'Buscar'}
+            </Btn>
+          </div>
+        </Field>
+      </form>
+
+      {persona?.ya_registrado && (
+        <div className="info-banner" style={{ marginTop: '1.2rem' }}>
+          <Icon name="info" size={18} />
+          <span>
+            Esta persona ya tiene una cuenta. <Link to="/">Inicia sesión</Link>.
+          </span>
+        </div>
+      )}
+
+      <p className="hint-link" style={{ textAlign: 'left', lineHeight: 1.5, marginTop: '0.4rem' }}>
+        Mostraremos tus datos registrados para que confirmes tu identidad antes de crear el acceso.
+      </p>
+    </>
   )
 }

@@ -1,206 +1,318 @@
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
-import { CheckCircle2, KeyRound } from 'lucide-react'
-import { AuthShell } from '@/components/AuthShell'
-import { SeleccionPalabras } from '@/components/SeleccionPalabras'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { Btn, Field } from '@/components/docline-ui'
+import { Icon } from '@/components/Icon'
+import { PwInput } from '@/components/PwInput'
 import { api } from '@/lib/api'
-import { useApi } from '@/lib/useApi'
+import { mensajeDeError } from '@/lib/parseError'
 import type { RecuperacionIniciarResponse, RecuperacionVerificarResponse } from '@/lib/types'
 
 type Paso = 'email' | 'reto' | 'clave' | 'listo'
 
-const esquemaEmail = z.object({
-  email: z.string().min(1, 'Ingrese su correo.').email('Ingrese un correo válido.'),
-})
-type DatosEmail = z.infer<typeof esquemaEmail>
+const STRENGTH_TXT = ['Muy débil', 'Débil', 'Media', 'Fuerte']
 
-const esquemaClave = z.object({
-  password: z.string().min(8, 'La clave debe tener al menos 8 caracteres.'),
-})
-type DatosClave = z.infer<typeof esquemaClave>
+function scorePw(pw: string): number {
+  let s = 0
+  if (pw.length >= 8) s++
+  if (/\d/.test(pw) && /[a-zA-Z]/.test(pw)) s++
+  if (pw.length >= 10 && /[A-Z]/.test(pw) && /[^a-zA-Z0-9]/.test(pw)) s++
+  return s
+}
 
 export function Recuperar() {
   const navigate = useNavigate()
-  const { cargando, error, ejecutar } = useApi()
   const [paso, setPaso] = useState<Paso>('email')
+  const [cargando, setCargando] = useState(false)
+  const [error, setError] = useState('')
 
+  // Paso email
+  const [email, setEmail] = useState('')
+  // Paso reto
   const [retoToken, setRetoToken] = useState('')
-  const [palabras, setPalabras] = useState<string[]>([])
-  const [elegidas, setElegidas] = useState<string[]>([])
+  const [posiciones, setPosiciones] = useState<number[]>([])
+  const [banco, setBanco] = useState<string[]>([])
+  const [slots, setSlots] = useState<(string | null)[]>([]) // alineado a `posiciones`
+  // Paso clave
   const [resetToken, setResetToken] = useState('')
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
 
-  const emailForm = useForm<DatosEmail>({ resolver: zodResolver(esquemaEmail) })
-  const claveForm = useForm<DatosClave>({ resolver: zodResolver(esquemaClave) })
+  const emailOk = /.+@.+\..+/.test(email)
+  const usados = slots.filter((s): s is string => s !== null)
+  const retoListo = slots.length > 0 && slots.every((s) => s !== null)
+  const strength = scorePw(pw)
+  const pwOk = pw.length >= 8 && pw === pw2
 
-  async function onEmail({ email }: DatosEmail) {
-    const data = await ejecutar(
-      () =>
-        api
-          .post<RecuperacionIniciarResponse>('/recuperacion/iniciar', { email })
-          .then((r) => r.data),
-      'No fue posible iniciar la recuperación.'
-    )
-    if (!data) return
-    setRetoToken(data.reto_token)
-    setPalabras(data.palabras)
-    setElegidas([])
-    setPaso('reto')
-  }
-
-  function toggle(palabra: string) {
-    setElegidas((prev) =>
-      prev.includes(palabra) ? prev.filter((p) => p !== palabra) : [...prev, palabra]
-    )
-  }
-
-  async function verificar() {
-    const data = await ejecutar(
-      () =>
-        api
-          .post<RecuperacionVerificarResponse>('/recuperacion/verificar', {
-            reto_token: retoToken,
-            seleccion: elegidas,
-          })
-          .then((r) => r.data),
-      'Las palabras seleccionadas no son correctas.'
-    )
-    if (!data) {
-      setElegidas([])
-      return
+  async function enviarEmail(e: FormEvent) {
+    e.preventDefault()
+    if (!emailOk) return
+    setError('')
+    setCargando(true)
+    try {
+      const { data } = await api.post<RecuperacionIniciarResponse>('/recuperacion/iniciar', {
+        email,
+      })
+      setRetoToken(data.reto_token)
+      setPosiciones(data.posiciones)
+      setBanco(data.banco)
+      setSlots(data.posiciones.map(() => null))
+      setPaso('reto')
+    } catch (err) {
+      setError(mensajeDeError(err, 'No se pudo iniciar la recuperación.'))
+    } finally {
+      setCargando(false)
     }
-    setResetToken(data.reset_token)
-    setPaso('clave')
   }
 
-  async function onClave({ password }: DatosClave) {
-    const ok = await ejecutar(
-      () => api.post('/recuperacion/reset', { reset_token: resetToken, password }).then(() => true),
-      'No se pudo actualizar la clave.'
-    )
-    if (ok) setPaso('listo')
+  function colocar(palabra: string) {
+    setSlots((prev) => {
+      if (prev.includes(palabra)) return prev
+      const i = prev.findIndex((s) => s === null)
+      if (i === -1) return prev
+      const n = [...prev]
+      n[i] = palabra
+      return n
+    })
+  }
+  function limpiarSlot(i: number) {
+    setSlots((prev) => prev.map((s, j) => (j === i ? null : s)))
   }
 
-  return (
-    <AuthShell>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-xl">Recuperar clave</CardTitle>
-          <CardDescription>
-            {paso === 'email' && 'Ingrese su correo institucional.'}
-            {paso === 'reto' && 'Seleccione las 3 palabras de su frase semilla.'}
-            {paso === 'clave' && 'Defina su nueva clave.'}
-            {paso === 'listo' && '¡Clave actualizada!'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {error && (
-            <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
+  async function verificarReto(e: FormEvent) {
+    e.preventDefault()
+    if (!retoListo) return
+    setError('')
+    setCargando(true)
+    try {
+      const respuestas: Record<string, string> = {}
+      posiciones.forEach((p, i) => {
+        respuestas[String(p)] = slots[i] ?? ''
+      })
+      const { data } = await api.post<RecuperacionVerificarResponse>('/recuperacion/verificar', {
+        reto_token: retoToken,
+        respuestas,
+      })
+      setResetToken(data.reset_token)
+      setPaso('clave')
+    } catch (err) {
+      setError(mensajeDeError(err, 'Las palabras no son correctas. Inténtalo de nuevo.'))
+    } finally {
+      setCargando(false)
+    }
+  }
 
-          {paso === 'email' && (
-            <form onSubmit={emailForm.handleSubmit(onEmail)} className="space-y-4" noValidate>
-              <div className="space-y-2">
-                <Label htmlFor="email">Correo</Label>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="usuario@uptos.edu.ve"
-                  aria-invalid={!!emailForm.formState.errors.email}
-                  aria-describedby={emailForm.formState.errors.email ? 'email-error' : undefined}
-                  {...emailForm.register('email')}
-                />
-                {emailForm.formState.errors.email && (
-                  <p id="email-error" className="text-sm text-destructive">
-                    {emailForm.formState.errors.email.message}
-                  </p>
-                )}
-              </div>
-              <Button type="submit" className="w-full" disabled={cargando} aria-busy={cargando}>
-                {cargando ? 'Buscando…' : 'Continuar'}
-              </Button>
-            </form>
-          )}
+  async function cambiarClave(e: FormEvent) {
+    e.preventDefault()
+    if (!pwOk) return
+    setError('')
+    setCargando(true)
+    try {
+      await api.post('/recuperacion/reset', { reset_token: resetToken, password: pw })
+      setPaso('listo')
+    } catch (err) {
+      setError(mensajeDeError(err, 'No se pudo actualizar la clave.'))
+    } finally {
+      setCargando(false)
+    }
+  }
 
-          {paso === 'reto' && (
-            <div className="space-y-4">
-              <Alert>
-                <KeyRound className="size-4" />
-                <AlertDescription>
-                  Entre estas 12 palabras hay <strong>3 de su frase semilla</strong>. Selecciónelas.
-                  ({elegidas.length}/3)
-                </AlertDescription>
-              </Alert>
-              <SeleccionPalabras
-                palabras={palabras}
-                seleccionadas={elegidas}
-                onToggle={toggle}
-                max={3}
-              />
-              <Button
-                className="w-full"
-                disabled={elegidas.length !== 3 || cargando}
-                onClick={verificar}
-                aria-busy={cargando}
-              >
-                {cargando ? 'Verificando…' : 'Verificar'}
-              </Button>
-            </div>
-          )}
+  const banner = error && (
+    <div className="info-banner" style={{ color: 'var(--destructive)' }}>
+      <Icon name="info" size={18} />
+      {error}
+    </div>
+  )
 
-          {paso === 'clave' && (
-            <form onSubmit={claveForm.handleSubmit(onClave)} className="space-y-4" noValidate>
-              <div className="space-y-2">
-                <Label htmlFor="password">Nueva clave (mínimo 8)</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  aria-invalid={!!claveForm.formState.errors.password}
-                  aria-describedby={
-                    claveForm.formState.errors.password ? 'password-error' : undefined
-                  }
-                  {...claveForm.register('password')}
-                />
-                {claveForm.formState.errors.password && (
-                  <p id="password-error" className="text-sm text-destructive">
-                    {claveForm.formState.errors.password.message}
-                  </p>
-                )}
-              </div>
-              <Button type="submit" className="w-full" disabled={cargando} aria-busy={cargando}>
-                {cargando ? 'Guardando…' : 'Actualizar clave'}
-              </Button>
-            </form>
-          )}
-
-          {paso === 'listo' && (
-            <div className="space-y-4 text-center">
-              <CheckCircle2 className="mx-auto size-12 text-green-600" />
-              <p className="text-sm text-muted-foreground">
-                Su clave fue actualizada correctamente.
-              </p>
-              <Button className="w-full" onClick={() => void navigate('/')}>
-                Ir a iniciar sesión
-              </Button>
-            </div>
-          )}
-
-          <div className="mt-4 text-center text-sm">
-            <Link to="/" className="text-primary hover:underline">
-              Volver a iniciar sesión
-            </Link>
+  if (paso === 'listo') {
+    return (
+      <>
+        <div className="recover-ok">
+          <div className="ic">
+            <Icon name="check" size={28} />
           </div>
-        </CardContent>
-      </Card>
-    </AuthShell>
+          <h2 style={{ fontSize: '1.5rem', fontWeight: 700 }}>Contraseña actualizada</h2>
+          <p style={{ color: 'var(--muted-foreground)', marginTop: '0.5rem' }}>
+            Tu clave se cambió correctamente. Ya puedes iniciar sesión con tus nuevas credenciales.
+          </p>
+        </div>
+        <Btn
+          variant="primary"
+          size="lg"
+          icon="logout"
+          style={{ width: '100%', marginTop: '1.2rem' }}
+          onClick={() => navigate('/')}
+        >
+          Ir a iniciar sesión
+        </Btn>
+      </>
+    )
+  }
+
+  if (paso === 'clave') {
+    return (
+      <>
+        <div className="auth-head">
+          <span className="eyebrow">
+            <Icon name="lock" size={15} /> Paso 3 de 3
+          </span>
+          <h2>Crea una nueva contraseña</h2>
+          <p>Tu identidad fue verificada. Define tu nueva clave de acceso.</p>
+        </div>
+        <form className="auth-form" onSubmit={cambiarClave}>
+          {banner}
+          <Field label="Nueva contraseña" hint="Mínimo 8 caracteres.">
+            <PwInput
+              value={pw}
+              onChange={(v) => setPw(v.slice(0, 64))}
+              autoComplete="new-password"
+            />
+            {pw.length > 0 && (
+              <>
+                <div className={'strength s' + strength}>
+                  <i />
+                  <i />
+                  <i />
+                </div>
+                <div className="strength-label">
+                  Seguridad: {STRENGTH_TXT[strength] ?? 'Muy débil'}
+                </div>
+              </>
+            )}
+          </Field>
+          <Field label="Confirmar contraseña">
+            <PwInput
+              value={pw2}
+              onChange={(v) => setPw2(v.slice(0, 64))}
+              autoComplete="new-password"
+            />
+            {pw2.length > 0 && pw !== pw2 && (
+              <span className="hint" style={{ color: 'var(--destructive)' }}>
+                Las contraseñas no coinciden.
+              </span>
+            )}
+          </Field>
+          <Btn
+            variant="primary"
+            size="lg"
+            type="submit"
+            icon="check"
+            style={{ width: '100%' }}
+            disabled={!pwOk || cargando}
+          >
+            {cargando ? 'Guardando…' : 'Cambiar contraseña'}
+          </Btn>
+        </form>
+        <div className="auth-foot">
+          <Link to="/">← Volver a iniciar sesión</Link>
+        </div>
+      </>
+    )
+  }
+
+  if (paso === 'reto') {
+    return (
+      <>
+        <div className="auth-head">
+          <span className="eyebrow">
+            <Icon name="shield" size={15} /> Paso 2 de 3
+          </span>
+          <h2>Verifica tu frase de recuperación</h2>
+          <p>Coloca, en orden, las palabras de tu frase que corresponden a cada posición.</p>
+        </div>
+        <form className="auth-form" onSubmit={verificarReto}>
+          {banner}
+          <div className="seed-grid">
+            {posiciones.map((p, i) => {
+              const val = slots[i]
+              return (
+                <div
+                  className={'seed-cell hidden ' + (val ? 'filled' : 'empty')}
+                  key={p}
+                  onClick={() => val && limpiarSlot(i)}
+                  title={val ? 'Quitar' : ''}
+                >
+                  <span className="seed-num">{p}</span>
+                  {val ? (
+                    <span className="seed-word">{val}</span>
+                  ) : (
+                    <span className="seed-slot-empty">— — —</span>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          <div>
+            <div className="seed-label">Toca las palabras para completar las posiciones:</div>
+            <div className="word-bank">
+              {banco.map((w) => (
+                <button
+                  type="button"
+                  key={w}
+                  className={'word-chip' + (usados.includes(w) ? ' used' : '')}
+                  onClick={() => colocar(w)}
+                >
+                  {w}
+                </button>
+              ))}
+            </div>
+          </div>
+          <Btn
+            variant="primary"
+            size="lg"
+            type="submit"
+            icon="check"
+            style={{ width: '100%' }}
+            disabled={!retoListo || cargando}
+          >
+            {cargando ? 'Verificando…' : 'Continuar'}
+          </Btn>
+        </form>
+        <div className="auth-foot">
+          <a onClick={() => setPaso('email')}>← Volver al paso anterior</a>
+        </div>
+      </>
+    )
+  }
+
+  // paso === 'email'
+  return (
+    <>
+      <div className="auth-head">
+        <span className="eyebrow">
+          <Icon name="lock" size={15} /> Paso 1 de 3
+        </span>
+        <h2>Recuperar contraseña</h2>
+        <p>Introduce el correo registrado en tu cuenta para iniciar la recuperación.</p>
+      </div>
+      <form className="auth-form" onSubmit={enviarEmail}>
+        {banner}
+        <Field label="Correo electrónico">
+          <div className="input-icon">
+            <Icon name="mail" size={16} />
+            <input
+              className="input"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="correo@uptos.edu.ve"
+              autoComplete="username"
+            />
+          </div>
+        </Field>
+        <Btn
+          variant="primary"
+          size="lg"
+          type="submit"
+          icon="search"
+          style={{ width: '100%' }}
+          disabled={!emailOk || cargando}
+        >
+          {cargando ? 'Enviando…' : 'Continuar'}
+        </Btn>
+      </form>
+      <div className="auth-foot">
+        <Link to="/">← Volver a iniciar sesión</Link>
+      </div>
+    </>
   )
 }

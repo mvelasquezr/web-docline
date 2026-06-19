@@ -50,17 +50,31 @@ export interface RefreshResponse {
 
 export interface RegistroIniciarResponse {
   registro_token: string
-  palabras_candidatas: string[]
-  confirmacion_token?: string
+  frase: string[]
+  instruccion: string
+  persona: { cedula: string; nombres: string; apellidos: string }
+  confirmacion_token?: string | null
 }
 
 export interface RecuperacionIniciarResponse {
   reto_token: string
-  palabras: string[]
+  posiciones: number[]
+  banco: string[]
+  instruccion: string
 }
 
 export interface RecuperacionVerificarResponse {
   reset_token: string
+}
+
+/** Identidad para la confirmación previa al registro (GET /registro/persona/{ci}). */
+export interface PersonaRegistro {
+  cedula: string
+  nombres: string
+  apellidos: string
+  type_str: string[]
+  ya_registrado: boolean
+  foto: { mime: string; base64: string } | null
 }
 
 export interface ConstanciaItem {
