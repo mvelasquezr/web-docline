@@ -7,10 +7,12 @@ import {
   getSecciones,
   getEstudiantes,
   guardarNotas,
+  imprimirNomina,
   campo,
   moduloDeCodigo,
   type RegistroSice,
 } from '@/lib/notas'
+import { descargarPdfBase64 } from '@/lib/descargas'
 
 /** Sedes PNF (cod_sede → nombre). */
 const SEDES: Array<{ value: string; label: string }> = [
@@ -162,6 +164,24 @@ export function Notas() {
     }
   }
 
+  async function imprimir() {
+    setError('')
+    if (!seccion) return
+    setCargando(true)
+    try {
+      const pdf = await imprimirNomina({ periodo, periodotxt: periodoTxt, modulo, seccion, sede })
+      if (!pdf) {
+        setError('No se pudo generar la nómina.')
+        return
+      }
+      descargarPdfBase64(pdf, `nomina-${modulo}-${seccion}.pdf`)
+    } catch {
+      setError('No se pudo generar la nómina.')
+    } finally {
+      setCargando(false)
+    }
+  }
+
   return (
     <div className="fade-in">
       <div className="page-head">
@@ -276,8 +296,14 @@ export function Notas() {
               : 'Seleccione sede, período, módulo y sección para cargar la lista.'
           }
           right={
-            <Btn variant="outline" size="sm" icon="printer">
-              Imprimir acta
+            <Btn
+              variant="outline"
+              size="sm"
+              icon="printer"
+              onClick={imprimir}
+              disabled={cargando || !seccion}
+            >
+              Imprimir nómina
             </Btn>
           }
         />

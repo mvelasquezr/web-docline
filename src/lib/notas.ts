@@ -53,6 +53,18 @@ export async function guardarNotas(payload: {
   return data.data ?? []
 }
 
+/** Nómina/acta de notas (NOTAS DEFINITIVAS) de una sección, en PDF base64. */
+export async function imprimirNomina(params: {
+  periodo: string
+  periodotxt: string
+  modulo: string
+  seccion: string
+  sede: string
+}): Promise<string> {
+  const { data } = await api.get<{ pdf_base64: string }>('/notas/nomina', { params })
+  return data.pdf_base64 ?? ''
+}
+
 /** Toma el primer valor presente entre varias claves candidatas. */
 export function campo(r: RegistroSice, ...claves: string[]): string {
   for (const k of claves) {
