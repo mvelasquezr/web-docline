@@ -19,6 +19,12 @@ export interface CuentaDTO {
   apellidos: string
   correo: string
   tipo: number
+  /** Arrays alineados por rol (un elemento por rol que compone `tipo`). */
+  type_str?: string[]
+  status_str?: string[]
+  estado?: number[]
+  /** Departamento/mención por rol (alineado con type_str). */
+  adicional?: (string | null)[]
   estado_cuenta?: number
   foto_url: string | null
   es_estudiante: boolean
