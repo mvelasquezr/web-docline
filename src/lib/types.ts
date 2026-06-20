@@ -27,8 +27,13 @@ export interface CuentaDTO {
   adicional?: (string | null)[]
   estado_cuenta?: number
   foto_url: string | null
+  /** Estudiante con inscripción vigente (base 1). El graduado NO cuenta aquí. */
   es_estudiante: boolean
+  /** Egresado (base 11): solo récord de notas por trayecto/trimestre. */
+  es_graduado?: boolean
   es_docente: boolean
+  /** Tiene algún componente de personal (obrero/administrativo/docente/jubilado). */
+  es_trabajador?: boolean
   /** Compat: no lo envía el backend; se mantiene opcional. */
   email?: string
   persona?: PersonaDTO

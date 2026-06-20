@@ -58,6 +58,7 @@ export function Inicio({
   if (roles.length === 0) {
     if (cuenta?.es_estudiante)
       roles.push({ tipo: 'Estudiante', estado: 'Activo', departamento: null })
+    if (cuenta?.es_graduado) roles.push({ tipo: 'Graduado', estado: 'Activo', departamento: null })
     if (cuenta?.es_docente) roles.push({ tipo: 'Docente', estado: 'Activo', departamento: null })
     if (roles.length === 0) roles = [{ tipo: 'Personal', estado: 'Activo', departamento: null }]
   }

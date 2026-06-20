@@ -22,10 +22,24 @@ interface NavGroup {
   items: NavItem[]
 }
 
-/** Construye el menú según el rol de la cuenta (estudiante / docente). */
-function construirNav(esEstudiante: boolean, esDocente: boolean): NavGroup[] {
+/** Roles base de la cuenta que gobiernan el menú. */
+interface Roles {
+  esEstudianteActivo: boolean
+  esGraduado: boolean
+  esDocente: boolean
+  esTrabajador: boolean
+}
+
+/** Construye el menú según los roles de la cuenta. */
+function construirNav({
+  esEstudianteActivo,
+  esGraduado,
+  esDocente,
+  esTrabajador,
+}: Roles): NavGroup[] {
   const academico: NavItem[] = []
-  if (esEstudiante) {
+  // Expediente e Inscripción solo para estudiante con inscripción vigente (no graduado).
+  if (esEstudianteActivo) {
     academico.push({
       id: 'expediente',
       label: 'Expediente estudiante',
@@ -44,7 +58,8 @@ function construirNav(esEstudiante: boolean, esDocente: boolean): NavGroup[] {
   }
 
   const documentos: NavItem[] = []
-  if (esEstudiante) {
+  // Constancias de estudios: estudiante activo (todas) o graduado (solo récord de notas).
+  if (esEstudianteActivo || esGraduado) {
     documentos.push({
       id: 'const-est',
       label: 'Constancias de estudios',
@@ -52,7 +67,7 @@ function construirNav(esEstudiante: boolean, esDocente: boolean): NavGroup[] {
       crumb: 'Constancias de estudios',
     })
   }
-  if (!esEstudiante || esDocente) {
+  if (esTrabajador) {
     documentos.push({
       id: 'const-tra',
       label: 'Constancias de trabajo',
@@ -81,14 +96,19 @@ export function Panel() {
   const [active, setActive] = useState('inicio')
   const [dark, setDark] = useState(false)
 
-  // La cuenta del directorio viene plana (es_docente/es_estudiante/nombres/… al tope).
-  const esEstudiante = cuenta?.es_estudiante ?? false
+  // La cuenta del directorio viene plana (es_docente/es_estudiante/… al tope).
+  const esEstudianteActivo = cuenta?.es_estudiante ?? false
+  const esGraduado = cuenta?.es_graduado ?? false
   const esDocente = cuenta?.es_docente ?? false
+  const esTrabajador = cuenta?.es_trabajador ?? false
   const nombre = `${cuenta?.nombres ?? ''} ${cuenta?.apellidos ?? ''}`.trim()
   const cedula = cuenta?.cedula
   const correo = cuenta?.correo ?? cuenta?.email
 
-  const nav = useMemo(() => construirNav(esEstudiante, esDocente), [esEstudiante, esDocente])
+  const nav = useMemo(
+    () => construirNav({ esEstudianteActivo, esGraduado, esDocente, esTrabajador }),
+    [esEstudianteActivo, esGraduado, esDocente, esTrabajador]
+  )
   const crumb =
     nav.flatMap((g) => g.items).find((i) => i.id === active)?.crumb ||
     (active === 'foto' ? 'Cambiar foto' : '')

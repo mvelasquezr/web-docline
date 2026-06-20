@@ -2,8 +2,12 @@ import { useState } from 'react'
 import { Card, Btn, InfoBanner } from '@/components/docline-ui'
 import { Icon } from '@/components/Icon'
 import { api } from '@/lib/api'
+import { useAuth } from '@/lib/auth'
 import { descargarPdfBase64 } from '@/lib/descargas'
 import { mensajeDeError } from '@/lib/parseError'
+
+/** Constancias de estudios permitidas a un egresado (graduado): solo récord de notas. */
+const RECORDS_GRADUADO = new Set(['Notas Definitivas', 'Record Unidad Curricular'])
 
 interface Doc {
   value: string
@@ -104,30 +108,58 @@ interface GenerarResp {
   url_verificacion?: string
 }
 
-function DocCard({ doc, checked, onToggle }: { doc: Doc; checked: boolean; onToggle: () => void }) {
+function DocCard({
+  doc,
+  checked,
+  disabled,
+  onToggle,
+}: {
+  doc: Doc
+  checked: boolean
+  disabled?: boolean
+  onToggle: () => void
+}) {
   return (
-    <div className={'doc-card' + (checked ? ' checked' : '')} onClick={onToggle}>
+    <div
+      className={'doc-card' + (checked ? ' checked' : '') + (disabled ? ' disabled' : '')}
+      onClick={disabled ? undefined : onToggle}
+      style={disabled ? { opacity: 0.45, cursor: 'not-allowed' } : undefined}
+      aria-disabled={disabled}
+    >
       <div className="dc-icon">
         <Icon name={doc.icon} size={17} />
       </div>
       <div className="dc-text">
         <b>{doc.label}</b>
-        <span>{doc.desc}</span>
+        <span>{disabled ? 'No disponible para egresados.' : doc.desc}</span>
       </div>
-      <input type="checkbox" className="cbx" checked={checked} readOnly tabIndex={-1} />
+      <input
+        type="checkbox"
+        className="cbx"
+        checked={checked}
+        disabled={disabled}
+        readOnly
+        tabIndex={-1}
+      />
     </div>
   )
 }
 
 export function Constancias({ tipo }: { tipo: 'estudios' | 'trabajo' }) {
+  const { cuenta } = useAuth()
   const docs = tipo === 'estudios' ? DOCS_ESTUDIOS : DOCS_TRABAJO
   const endpoint = tipo === 'estudios' ? '/constancias/estudios' : '/constancias/trabajo'
+  // Egresado sin inscripción vigente: solo récord de notas por trayecto/trimestre.
+  const soloRecord =
+    tipo === 'estudios' && (cuenta?.es_graduado ?? false) && !(cuenta?.es_estudiante ?? false)
+  const permitido = (v: string) => !soloRecord || RECORDS_GRADUADO.has(v)
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
   const [resultado, setResultado] = useState<{ codigo?: string; url?: string } | null>(null)
 
   const toggle = (v: string) => {
+    if (!permitido(v)) return
     const n = new Set(sel)
     if (n.has(v)) n.delete(v)
     else n.add(v)
@@ -166,8 +198,9 @@ export function Constancias({ tipo }: { tipo: 'estudios' | 'trabajo' }) {
       </div>
 
       <InfoBanner>
-        Selecciona uno o varios documentos y descárgalos en PDF. Las constancias se emiten con firma
-        digital institucional y código de verificación.
+        {soloRecord
+          ? 'Como egresado puedes emitir tu récord de notas por trayecto y por trimestre. Se descargan en PDF con firma digital y código de verificación.'
+          : 'Selecciona uno o varios documentos y descárgalos en PDF. Las constancias se emiten con firma digital institucional y código de verificación.'}
       </InfoBanner>
 
       {error && (
@@ -194,6 +227,7 @@ export function Constancias({ tipo }: { tipo: 'estudios' | 'trabajo' }) {
                 key={d.value}
                 doc={d}
                 checked={sel.has(d.value)}
+                disabled={!permitido(d.value)}
                 onToggle={() => toggle(d.value)}
               />
             ))}
