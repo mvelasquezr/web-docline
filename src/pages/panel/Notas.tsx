@@ -13,14 +13,7 @@ import {
   type RegistroSice,
 } from '@/lib/notas'
 import { descargarPdfBase64 } from '@/lib/descargas'
-
-/** Sedes PNF (cod_sede → nombre). */
-const SEDES: Array<{ value: string; label: string }> = [
-  { value: '1', label: 'Cumaná' },
-  { value: '2', label: 'Cariaco' },
-  { value: '3', label: 'Cumanacoa' },
-  { value: '4', label: 'Araya' },
-]
+import { getEstados, getSedes, type Estado, type AulaTaller } from '@/lib/catalogos'
 
 interface Fila extends RegistroSice {
   _nota: string
@@ -33,7 +26,10 @@ function bloqueada(obs: string): boolean {
 }
 
 export function Notas() {
-  const [sede, setSede] = useState('1')
+  const [estados, setEstados] = useState<Estado[]>([])
+  const [aulas, setAulas] = useState<AulaTaller[]>([])
+  const [estado, setEstado] = useState('') // estado (entidad) seleccionado
+  const [sede, setSede] = useState('') // aula taller (cod_sede) seleccionada
   const [periodos, setPeriodos] = useState<RegistroSice[]>([])
   const [periodo, setPeriodo] = useState('')
   const [periodoTxt, setPeriodoTxt] = useState('')
@@ -49,12 +45,34 @@ export function Notas() {
   const modulo = materiaCodigo ? moduloDeCodigo(materiaCodigo) : ''
   const materiaSel = materias.find((m) => campo(m, 'codigo') === materiaCodigo)
 
-  // Carga inicial de períodos (solo fetch; el resto se dispara desde los onChange).
+  // Estados que tienen al menos un aula taller (para filtrar el selector).
+  const estadosConAula = useMemo(
+    () => estados.filter((e) => aulas.some((a) => String(a.codest) === e.codigo)),
+    [estados, aulas]
+  )
+  // Aulas taller del estado seleccionado.
+  const aulasDelEstado = useMemo(
+    () => aulas.filter((a) => String(a.codest) === estado),
+    [aulas, estado]
+  )
+
+  // Carga inicial: estados + aulas taller. Por defecto se selecciona Cumaná (cod_sede 1)
+  // y su estado, y se cargan sus períodos.
   useEffect(() => {
-    getPeriodos(sede)
-      .then(setPeriodos)
-      .catch(() => setError('No se pudieron cargar los períodos.'))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    Promise.all([getEstados(), getSedes()])
+      .then(([es, au]) => {
+        setEstados(es)
+        setAulas(au)
+        const def = au.find((a) => String(a.codigo) === '1') ?? au[0]
+        if (def) {
+          setEstado(String(def.codest))
+          setSede(String(def.codigo))
+          getPeriodos(String(def.codigo))
+            .then(setPeriodos)
+            .catch(() => setError('No se pudieron cargar los períodos.'))
+        }
+      })
+      .catch(() => setError('No se pudieron cargar las sedes (aulas taller).'))
   }, [])
 
   function resetDesde(nivel: 'periodo' | 'materia' | 'seccion') {
@@ -70,7 +88,19 @@ export function Notas() {
     setAviso('')
   }
 
-  function cambiarSede(v: string) {
+  // Estado (entidad) → filtra las aulas taller; resetea la selección de aula y debajo.
+  function cambiarEstado(v: string) {
+    setEstado(v)
+    setSede('')
+    setPeriodos([])
+    setPeriodo('')
+    setPeriodoTxt('')
+    resetDesde('periodo')
+    setError('')
+  }
+
+  // Aula taller (cod_sede) → carga sus períodos.
+  function cambiarAula(v: string) {
     setSede(v)
     setPeriodos([])
     setPeriodo('')
@@ -192,11 +222,22 @@ export function Notas() {
       <Card style={{ marginBottom: '1.4rem' }}>
         <div className="card-body">
           <div className="form-grid">
-            <Field label="Sede">
-              <Select value={sede} onChange={(e) => cambiarSede(e.target.value)}>
-                {SEDES.map((s) => (
-                  <option key={s.value} value={s.value}>
-                    {s.label}
+            <Field label="Estado">
+              <Select value={estado} onChange={(e) => cambiarEstado(e.target.value)}>
+                <option value="">Seleccione…</option>
+                {estadosConAula.map((e) => (
+                  <option key={e.codigo} value={e.codigo}>
+                    {e.nombre}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Aula taller">
+              <Select value={sede} onChange={(e) => cambiarAula(e.target.value)} disabled={!estado}>
+                <option value="">Seleccione…</option>
+                {aulasDelEstado.map((a) => (
+                  <option key={a.codigo} value={String(a.codigo)}>
+                    {a.nom}
                   </option>
                 ))}
               </Select>
