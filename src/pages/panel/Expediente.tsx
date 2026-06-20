@@ -52,6 +52,14 @@ const cargarHijas = (tipo: 'municipio' | 'parroquia', padre: string): Promise<Op
   padre ? getUbicaciones(tipo, padre) : Promise.resolve([])
 
 /**
+ * Carga las parroquias de un municipio. El backend (apiv2 → DataService::ubicacion)
+ * filtra parroquias por estado Y municipio, por lo que el `padre` debe ser
+ * "codest,codmun"; pasar sólo el municipio devuelve siempre una lista vacía.
+ */
+const cargarParroquias = (estado: string, municipio: string): Promise<Opcion[]> =>
+  estado && municipio ? getUbicaciones('parroquia', `${estado},${municipio}`) : Promise.resolve([])
+
+/**
  * Expediente del estudiante: consulta y actualiza todo el expediente de SICE
  * (equivalente al formulario de ingreso). GET/PUT /estudiante/datos. El PUT valida
  * con allowlist en backend; sólo viajan los campos que el legacy realmente escribe.
@@ -123,11 +131,11 @@ export function Expediente() {
 
   useEffect(() => {
     let vivo = true
-    void cargarHijas('parroquia', form.est_mun).then((d) => vivo && setParNac(d))
+    void cargarParroquias(form.pais_est, form.est_mun).then((d) => vivo && setParNac(d))
     return () => {
       vivo = false
     }
-  }, [form.est_mun])
+  }, [form.pais_est, form.est_mun])
 
   useEffect(() => {
     let vivo = true
@@ -139,11 +147,11 @@ export function Expediente() {
 
   useEffect(() => {
     let vivo = true
-    void cargarHijas('parroquia', form.mun_hab).then((d) => vivo && setParHab(d))
+    void cargarParroquias(form.est_hab, form.mun_hab).then((d) => vivo && setParHab(d))
     return () => {
       vivo = false
     }
-  }, [form.mun_hab])
+  }, [form.est_hab, form.mun_hab])
 
   useEffect(() => {
     let vivo = true
@@ -155,11 +163,11 @@ export function Expediente() {
 
   useEffect(() => {
     let vivo = true
-    void cargarHijas('parroquia', form.mun_op).then((d) => vivo && setParOpc(d))
+    void cargarParroquias(form.est_op, form.mun_op).then((d) => vivo && setParOpc(d))
     return () => {
       vivo = false
     }
-  }, [form.mun_op])
+  }, [form.est_op, form.mun_op])
 
   const set = (k: keyof ExpedienteForm) => (v: string) => {
     setForm((f) => ({ ...f, [k]: v }))
