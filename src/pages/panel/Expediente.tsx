@@ -6,6 +6,7 @@ import {
   Badge,
   Field,
   Input,
+  Plain,
   Select,
   SelectOptions,
   TabsLine,
@@ -19,40 +20,145 @@ import {
   EXPEDIENTE_VACIO,
   type ExpedienteForm,
 } from '@/lib/expediente'
+import {
+  getEtnias,
+  getDiscapacidades,
+  getEstadosCiviles,
+  getTiposInstitucion,
+  getEspecialidades,
+  getUbicaciones,
+  type Opcion,
+} from '@/lib/catalogos'
 import { mensajeDeError } from '@/lib/parseError'
 
-const ETNIAS = ['SIN INFORMACIÓN', 'Kariña', 'Warao', 'Wayúu', 'Pemón', 'No aplica']
-const DISCAPACIDADES = ['NINGUNA', 'VISUAL', 'AUDITIVA', 'MOTORA', 'INTELECTUAL']
+type Tab = 'datos' | 'ubicacion' | 'laborales' | 'academica' | 'contacto' | 'roles'
+
+const SI_NO = [
+  { value: '', label: '— Seleccione —' },
+  { value: 'SI', label: 'Sí' },
+  { value: 'NO', label: 'No' },
+]
+const CARGOS = ['Obrero', 'Administrativo', 'Docente']
+
+/** Antepone una opción placeholder a un catálogo cargado. */
+const conPlaceholder = (opts: Opcion[]): Opcion[] => [
+  { value: '', label: '— Seleccione —' },
+  ...opts,
+]
+
+/** Carga ubicaciones hijas de un padre; sin padre resuelve a lista vacía. */
+const cargarHijas = (tipo: 'municipio' | 'parroquia', padre: string): Promise<Opcion[]> =>
+  padre ? getUbicaciones(tipo, padre) : Promise.resolve([])
 
 /**
- * Expediente del estudiante: consulta y actualiza datos personales / ubicación.
- * GET/PUT /estudiante/datos → SICE real. El PUT valida con allowlist en backend.
+ * Expediente del estudiante: consulta y actualiza todo el expediente de SICE
+ * (equivalente al formulario de ingreso). GET/PUT /estudiante/datos. El PUT valida
+ * con allowlist en backend; sólo viajan los campos que el legacy realmente escribe.
  */
 export function Expediente() {
   const { cuenta } = useAuth()
-  const [tab, setTab] = useState<'datos' | 'ubicacion' | 'roles'>('datos')
+  const [tab, setTab] = useState<Tab>('datos')
   const [form, setForm] = useState<ExpedienteForm>(EXPEDIENTE_VACIO)
   const [cargando, setCargando] = useState(true)
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
 
+  // Catálogos
+  const [etnias, setEtnias] = useState<Opcion[]>([])
+  const [discapacidades, setDiscapacidades] = useState<Opcion[]>([])
+  const [estadosCiviles, setEstadosCiviles] = useState<Opcion[]>([])
+  const [tiposInstitucion, setTiposInstitucion] = useState<Opcion[]>([])
+  const [especialidades, setEspecialidades] = useState<Opcion[]>([])
+  const [estados, setEstados] = useState<Opcion[]>([])
+
+  // Ubicaciones encadenadas (municipios/parroquias dependen del padre seleccionado).
+  const [munNac, setMunNac] = useState<Opcion[]>([])
+  const [parNac, setParNac] = useState<Opcion[]>([])
+  const [munHab, setMunHab] = useState<Opcion[]>([])
+  const [parHab, setParHab] = useState<Opcion[]>([])
+  const [munOpc, setMunOpc] = useState<Opcion[]>([])
+  const [parOpc, setParOpc] = useState<Opcion[]>([])
+
+  // Carga inicial: expediente + catálogos base.
   useEffect(() => {
     let vivo = true
-    getExpediente()
-      .then((f) => vivo && setForm(f))
-      .catch(
-        (e) =>
-          vivo &&
+    void getExpediente()
+      .then((f) => {
+        if (vivo) setForm(f)
+      })
+      .catch((e) => {
+        if (vivo)
           setError(
             mensajeDeError(e, 'No se pudo cargar el expediente (SICE no respondió a tiempo).')
           )
-      )
-      .finally(() => vivo && setCargando(false))
+      })
+      .finally(() => {
+        if (vivo) setCargando(false)
+      })
+
+    void getEtnias().then((d) => vivo && setEtnias(conPlaceholder(d)))
+    void getDiscapacidades().then((d) => vivo && setDiscapacidades(conPlaceholder(d)))
+    void getEstadosCiviles().then((d) => vivo && setEstadosCiviles(conPlaceholder(d)))
+    void getTiposInstitucion().then((d) => vivo && setTiposInstitucion(conPlaceholder(d)))
+    void getEspecialidades().then((d) => vivo && setEspecialidades(conPlaceholder(d)))
+    void getUbicaciones('estado').then((d) => vivo && setEstados(conPlaceholder(d)))
+
     return () => {
       vivo = false
     }
   }, [])
+
+  // Municipios/parroquias dependientes del estado/municipio seleccionado en cada bloque.
+  // Si no hay padre, se resuelve a lista vacía (el setState siempre va dentro de .then,
+  // nunca síncrono dentro del efecto: respeta react-hooks/set-state-in-effect).
+  useEffect(() => {
+    let vivo = true
+    void cargarHijas('municipio', form.pais_est).then((d) => vivo && setMunNac(d))
+    return () => {
+      vivo = false
+    }
+  }, [form.pais_est])
+
+  useEffect(() => {
+    let vivo = true
+    void cargarHijas('parroquia', form.est_mun).then((d) => vivo && setParNac(d))
+    return () => {
+      vivo = false
+    }
+  }, [form.est_mun])
+
+  useEffect(() => {
+    let vivo = true
+    void cargarHijas('municipio', form.est_hab).then((d) => vivo && setMunHab(d))
+    return () => {
+      vivo = false
+    }
+  }, [form.est_hab])
+
+  useEffect(() => {
+    let vivo = true
+    void cargarHijas('parroquia', form.mun_hab).then((d) => vivo && setParHab(d))
+    return () => {
+      vivo = false
+    }
+  }, [form.mun_hab])
+
+  useEffect(() => {
+    let vivo = true
+    void cargarHijas('municipio', form.est_op).then((d) => vivo && setMunOpc(d))
+    return () => {
+      vivo = false
+    }
+  }, [form.est_op])
+
+  useEffect(() => {
+    let vivo = true
+    void cargarHijas('parroquia', form.mun_op).then((d) => vivo && setParOpc(d))
+    return () => {
+      vivo = false
+    }
+  }, [form.mun_op])
 
   const set = (k: keyof ExpedienteForm) => (v: string) => {
     setForm((f) => ({ ...f, [k]: v }))
@@ -76,12 +182,16 @@ export function Expediente() {
 
   const esEstudiante = cuenta?.es_estudiante ?? false
   const esDocente = cuenta?.es_docente ?? false
+  const tipos = cuenta?.type_str ?? []
+  const estadosCuenta = cuenta?.status_str ?? []
+  const deptos = cuenta?.adicional ?? []
+  const ac = form.academicos
 
   return (
     <div className="fade-in">
       <div className="page-head">
         <h1>Expediente del estudiante</h1>
-        <p>Consulta y actualiza tus datos personales y de ubicación.</p>
+        <p>Consulta y actualiza todos tus datos registrados en el sistema.</p>
       </div>
 
       {error && (
@@ -105,10 +215,13 @@ export function Expediente() {
           tabs={[
             { id: 'datos', label: 'Datos personales' },
             { id: 'ubicacion', label: 'Ubicación' },
+            { id: 'laborales', label: 'Datos laborales' },
+            { id: 'academica', label: 'Acreditación académica' },
+            { id: 'contacto', label: 'Contacto' },
             { id: 'roles', label: 'Roles' },
           ]}
           active={tab}
-          onChange={(id) => setTab(id as typeof tab)}
+          onChange={(id) => setTab(id as Tab)}
         />
 
         {tab === 'datos' && (
@@ -124,7 +237,7 @@ export function Expediente() {
                 </Field>
                 <Field label="Sexo">
                   <Select value={form.sexo} onChange={(e) => set('sexo')(e.target.value)}>
-                    <SelectOptions options={['MASCULINO', 'FEMENINO']} />
+                    <SelectOptions options={['', 'MASCULINO', 'FEMENINO']} />
                   </Select>
                 </Field>
                 <Field label="Fecha de nacimiento">
@@ -133,6 +246,14 @@ export function Expediente() {
                     onChange={(e) => set('fecha_otro')(e.target.value)}
                     placeholder="dd/mm/aaaa"
                   />
+                </Field>
+                <Field label="Estado civil">
+                  <Select
+                    value={form.cod_estado_civil}
+                    onChange={(e) => set('cod_estado_civil')(e.target.value)}
+                  >
+                    <SelectOptions options={estadosCiviles} />
+                  </Select>
                 </Field>
                 <Field label="Teléfono celular">
                   <Input value={form.tlfcel} onChange={(e) => set('tlfcel')(e.target.value)} />
@@ -150,12 +271,9 @@ export function Expediente() {
                     onChange={(e) => set('email')(e.target.value)}
                   />
                 </Field>
-                <Field label="Plantel de procedencia" span2>
-                  <Input value={form.liceo} onChange={(e) => set('liceo')(e.target.value)} />
-                </Field>
                 <Field label="Etnia">
                   <Select value={form.etnia} onChange={(e) => set('etnia')(e.target.value)}>
-                    <SelectOptions options={ETNIAS} />
+                    <SelectOptions options={etnias} />
                   </Select>
                 </Field>
                 <Field label="Discapacidad">
@@ -163,8 +281,27 @@ export function Expediente() {
                     value={form.discapacidad}
                     onChange={(e) => set('discapacidad')(e.target.value)}
                   >
-                    <SelectOptions options={DISCAPACIDADES} />
+                    <SelectOptions options={discapacidades} />
                   </Select>
+                </Field>
+                <Field label="¿Afrodescendiente?">
+                  <Select
+                    value={form.afrodescendiente}
+                    onChange={(e) => set('afrodescendiente')(e.target.value)}
+                  >
+                    <SelectOptions options={SI_NO} />
+                  </Select>
+                </Field>
+                {form.afrodescendiente === 'SI' && (
+                  <Field label="Especifique">
+                    <Input
+                      value={form.afro_especifique}
+                      onChange={(e) => set('afro_especifique')(e.target.value)}
+                    />
+                  </Field>
+                )}
+                <Field label="Plantel de procedencia" span2>
+                  <Input value={form.liceo} onChange={(e) => set('liceo')(e.target.value)} />
                 </Field>
               </div>
             </div>
@@ -173,38 +310,306 @@ export function Expediente() {
 
         {tab === 'ubicacion' && (
           <Card>
-            <CardHead
-              title="Ubicación"
-              desc="Dirección de origen y nacionalidad registradas en el sistema."
-            />
+            <CardHead title="Ubicación" desc="Direcciones de nacimiento, habitación y opcional." />
             <div className="card-body" style={{ display: 'flex', flexDirection: 'column' }}>
               <Field label="Nacionalidad">
                 <Select
                   value={form.nacionalidad}
                   onChange={(e) => set('nacionalidad')(e.target.value)}
                 >
-                  <SelectOptions options={['VENEZOLANO', 'EXTRANJERO']} />
+                  <SelectOptions options={['', 'VENEZOLANO', 'EXTRANJERO']} />
                 </Select>
               </Field>
+
               <hr className="divider" />
-              <SectionTitle icon="mapPin">Dirección de origen</SectionTitle>
+              <SectionTitle icon="mapPin">Lugar de nacimiento</SectionTitle>
               <div className="form-grid">
-                <Field label="Estado / País">
-                  <Input value={form.pais_est} onChange={(e) => set('pais_est')(e.target.value)} />
+                <Field label="Estado">
+                  <Select value={form.pais_est} onChange={(e) => set('pais_est')(e.target.value)}>
+                    <SelectOptions options={estados} />
+                  </Select>
                 </Field>
                 <Field label="Municipio">
-                  <Input value={form.est_mun} onChange={(e) => set('est_mun')(e.target.value)} />
+                  <Select value={form.est_mun} onChange={(e) => set('est_mun')(e.target.value)}>
+                    <SelectOptions options={conPlaceholder(munNac)} />
+                  </Select>
                 </Field>
-                <Field label="Parroquia / Ciudad">
-                  <Input
+                <Field label="Parroquia">
+                  <Select
                     value={form.ciudad_parro}
                     onChange={(e) => set('ciudad_parro')(e.target.value)}
-                  />
+                  >
+                    <SelectOptions options={conPlaceholder(parNac)} />
+                  </Select>
                 </Field>
                 <Field label="Dirección" span2>
                   <Input
                     value={form.txdir_nac}
                     onChange={(e) => set('txdir_nac')(e.target.value)}
+                  />
+                </Field>
+              </div>
+
+              <hr className="divider" />
+              <SectionTitle icon="mapPin">Dirección de habitación</SectionTitle>
+              <div className="form-grid">
+                <Field label="Estado">
+                  <Select value={form.est_hab} onChange={(e) => set('est_hab')(e.target.value)}>
+                    <SelectOptions options={estados} />
+                  </Select>
+                </Field>
+                <Field label="Municipio">
+                  <Select value={form.mun_hab} onChange={(e) => set('mun_hab')(e.target.value)}>
+                    <SelectOptions options={conPlaceholder(munHab)} />
+                  </Select>
+                </Field>
+                <Field label="Parroquia">
+                  <Select value={form.parro_hab} onChange={(e) => set('parro_hab')(e.target.value)}>
+                    <SelectOptions options={conPlaceholder(parHab)} />
+                  </Select>
+                </Field>
+                <Field label="Dirección" span2>
+                  <Input
+                    value={form.txdir_hab}
+                    onChange={(e) => set('txdir_hab')(e.target.value)}
+                  />
+                </Field>
+              </div>
+
+              <hr className="divider" />
+              <SectionTitle icon="mapPin">Dirección opcional</SectionTitle>
+              <div className="form-grid">
+                <Field label="Estado">
+                  <Select value={form.est_op} onChange={(e) => set('est_op')(e.target.value)}>
+                    <SelectOptions options={estados} />
+                  </Select>
+                </Field>
+                <Field label="Municipio">
+                  <Select value={form.mun_op} onChange={(e) => set('mun_op')(e.target.value)}>
+                    <SelectOptions options={conPlaceholder(munOpc)} />
+                  </Select>
+                </Field>
+                <Field label="Parroquia">
+                  <Select value={form.parro_op} onChange={(e) => set('parro_op')(e.target.value)}>
+                    <SelectOptions options={conPlaceholder(parOpc)} />
+                  </Select>
+                </Field>
+                <Field label="Dirección" span2>
+                  <Input value={form.txdir_op} onChange={(e) => set('txdir_op')(e.target.value)} />
+                </Field>
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {tab === 'laborales' && (
+          <Card>
+            <CardHead
+              title="Datos laborales"
+              desc="Situación laboral y acceso tecnológico del estudiante."
+            />
+            <div className="card-body" style={{ display: 'flex', flexDirection: 'column' }}>
+              <div className="form-grid">
+                <Field label="¿Trabajador de la educación?">
+                  <Select
+                    value={form.trabajador_educacion}
+                    onChange={(e) => set('trabajador_educacion')(e.target.value)}
+                  >
+                    <SelectOptions options={SI_NO} />
+                  </Select>
+                </Field>
+              </div>
+
+              {form.trabajador_educacion === 'SI' && (
+                <>
+                  <hr className="divider" />
+                  <SectionTitle icon="briefcase">Datos del empleo</SectionTitle>
+                  <div className="form-grid">
+                    <Field label="Lugar / institución" span2>
+                      <Input
+                        value={form.lugar_trabajo}
+                        onChange={(e) => set('lugar_trabajo')(e.target.value)}
+                      />
+                    </Field>
+                    <Field label="Tipo de institución">
+                      <Select
+                        value={form.cod_tipo_institucion}
+                        onChange={(e) => set('cod_tipo_institucion')(e.target.value)}
+                      >
+                        <SelectOptions options={tiposInstitucion} />
+                      </Select>
+                    </Field>
+                    <Field label="Cargo">
+                      <Select value={form.cargo} onChange={(e) => set('cargo')(e.target.value)}>
+                        <SelectOptions options={['', ...CARGOS]} />
+                      </Select>
+                    </Field>
+                    {form.cargo === 'Docente' && (
+                      <Field label="Especialidad" span2>
+                        <Select
+                          value={form.cod_especialidad}
+                          onChange={(e) => set('cod_especialidad')(e.target.value)}
+                        >
+                          <SelectOptions options={especialidades} />
+                        </Select>
+                      </Field>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {form.trabajador_educacion === 'NO' && (
+                <>
+                  <hr className="divider" />
+                  <div className="form-grid">
+                    <Field label="Comuna" span2>
+                      <Input value={form.comuna} onChange={(e) => set('comuna')(e.target.value)} />
+                    </Field>
+                  </div>
+                </>
+              )}
+
+              <hr className="divider" />
+              <SectionTitle icon="settings">Acceso tecnológico</SectionTitle>
+              <div className="form-grid">
+                <Field label="¿Disposición multimodal?">
+                  <Select
+                    value={form.multimodal}
+                    onChange={(e) => set('multimodal')(e.target.value)}
+                  >
+                    <SelectOptions options={SI_NO} />
+                  </Select>
+                </Field>
+                <Field label="¿Acceso a internet?">
+                  <Select value={form.internet} onChange={(e) => set('internet')(e.target.value)}>
+                    <SelectOptions options={SI_NO} />
+                  </Select>
+                </Field>
+                <Field label="Tipos de internet" span2>
+                  <Input
+                    value={form.internet_tipos}
+                    onChange={(e) => set('internet_tipos')(e.target.value)}
+                    placeholder="ABA, Móvil, Wifi…"
+                  />
+                </Field>
+                <Field label="¿Dispone de dispositivo?">
+                  <Select
+                    value={form.dispositivo}
+                    onChange={(e) => set('dispositivo')(e.target.value)}
+                  >
+                    <SelectOptions options={SI_NO} />
+                  </Select>
+                </Field>
+                <Field label="Tipos de dispositivo">
+                  <Input
+                    value={form.dispositivo_tipos}
+                    onChange={(e) => set('dispositivo_tipos')(e.target.value)}
+                    placeholder="Laptop, Teléfono…"
+                  />
+                </Field>
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {tab === 'academica' && (
+          <Card>
+            <CardHead
+              title="Acreditación académica"
+              desc="Títulos obtenidos y ficha académica institucional (solo lectura)."
+            />
+            <div className="card-body" style={{ display: 'flex', flexDirection: 'column' }}>
+              <SectionTitle icon="graduation">Pregrado</SectionTitle>
+              <div className="form-grid">
+                <Field label="Título de pregrado">
+                  <Input
+                    value={form.titulo_pregrado}
+                    onChange={(e) => set('titulo_pregrado')(e.target.value)}
+                  />
+                </Field>
+                <Field label="Institución">
+                  <Input
+                    value={form.institucion_pregrado}
+                    onChange={(e) => set('institucion_pregrado')(e.target.value)}
+                  />
+                </Field>
+                <Field label="Año">
+                  <Input
+                    value={form.ano_pregrado}
+                    onChange={(e) => set('ano_pregrado')(e.target.value)}
+                    inputMode="numeric"
+                  />
+                </Field>
+              </div>
+
+              <hr className="divider" />
+              <SectionTitle icon="graduation">Postgrado</SectionTitle>
+              <div className="form-grid">
+                <Field label="Título de postgrado">
+                  <Input
+                    value={form.titulo_postgrado}
+                    onChange={(e) => set('titulo_postgrado')(e.target.value)}
+                  />
+                </Field>
+                <Field label="Institución">
+                  <Input
+                    value={form.institucion_postgrado}
+                    onChange={(e) => set('institucion_postgrado')(e.target.value)}
+                  />
+                </Field>
+                <Field label="Año">
+                  <Input
+                    value={form.ano_postgrado}
+                    onChange={(e) => set('ano_postgrado')(e.target.value)}
+                    inputMode="numeric"
+                  />
+                </Field>
+              </div>
+
+              <hr className="divider" />
+              <SectionTitle icon="bookOpen">Ficha académica (solo lectura)</SectionTitle>
+              <div className="form-grid">
+                <Field label="Mención / PNF">
+                  <Plain value={ac.nom_mencion || '—'} />
+                </Field>
+                <Field label="Condición">
+                  <Plain value={ac.des_condicion || '—'} />
+                </Field>
+                <Field label="Sede">
+                  <Plain value={ac.cod_sede || '—'} />
+                </Field>
+                <Field label="Período de ingreso">
+                  <Plain value={ac.periodo_ingreso || '—'} />
+                </Field>
+                <Field label="RUSNIES">
+                  <Plain value={ac.rusnies || '—'} />
+                </Field>
+                <Field label="Instrucción (bachiller)">
+                  <Plain value={ac.instruccion || '—'} />
+                </Field>
+              </div>
+            </div>
+          </Card>
+        )}
+
+        {tab === 'contacto' && (
+          <Card>
+            <CardHead
+              title="Contacto de emergencia"
+              desc="Persona a contactar en caso de emergencia."
+            />
+            <div className="card-body">
+              <div className="form-grid">
+                <Field label="Nombre del contacto">
+                  <Input
+                    value={form.contacto_emergencia_nombre}
+                    onChange={(e) => set('contacto_emergencia_nombre')(e.target.value)}
+                  />
+                </Field>
+                <Field label="Teléfono del contacto">
+                  <Input
+                    value={form.contacto_emergencia_tlf}
+                    onChange={(e) => set('contacto_emergencia_tlf')(e.target.value)}
                   />
                 </Field>
               </div>
@@ -232,6 +637,31 @@ export function Expediente() {
                 )}
                 {!esEstudiante && !esDocente && <Badge variant="muted">Personal</Badge>}
               </div>
+
+              {tipos.length > 0 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                  {tipos.map((t, i) => (
+                    <div
+                      key={i}
+                      style={{
+                        display: 'flex',
+                        gap: '0.6rem',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <Badge variant="muted">{t}</Badge>
+                      {estadosCuenta[i] && <span className="muted">{estadosCuenta[i]}</span>}
+                      {deptos[i] && (
+                        <span className="muted" style={{ fontSize: '0.82rem' }}>
+                          · {deptos[i]}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <span className="muted" style={{ fontSize: '0.82rem' }}>
                 Los roles se asignan en Control de Estudios y no son editables desde aquí.
               </span>
