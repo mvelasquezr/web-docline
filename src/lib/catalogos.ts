@@ -44,7 +44,7 @@ export async function getEtnias(): Promise<Opcion[]> {
       '/catalogos/etnias'
     )
   return (data.data ?? []).map((e) => ({
-    value: String(e.codigo_etnia ?? ''),
+    value: String(e.codigo_etnia ?? '').trim(),
     label: e.nombre_etnia ?? '',
   }))
 }
@@ -55,7 +55,7 @@ export async function getDiscapacidades(): Promise<Opcion[]> {
     DataResp<Array<{ cod_discapacidad?: string | number; descrip_discapacidad?: string }>>
   >('/catalogos/discapacidades')
   return (data.data ?? []).map((d) => ({
-    value: String(d.cod_discapacidad ?? ''),
+    value: String(d.cod_discapacidad ?? '').trim(),
     label: d.descrip_discapacidad ?? '',
   }))
 }
@@ -66,7 +66,7 @@ export async function getEstadosCiviles(sede = '1'): Promise<Opcion[]> {
     DataResp<Array<{ cod_estado_civil?: string | number; nombre?: string }>>
   >('/catalogos/estado-civil', { params: { sede } })
   return (data.data ?? []).map((x) => ({
-    value: String(x.cod_estado_civil ?? ''),
+    value: String(x.cod_estado_civil ?? '').trim(),
     label: x.nombre ?? '',
   }))
 }
@@ -77,7 +77,7 @@ export async function getTiposInstitucion(sede = '1'): Promise<Opcion[]> {
     DataResp<Array<{ cod_tipo_institucion?: string | number; nombre?: string }>>
   >('/catalogos/tipos-institucion', { params: { sede } })
   return (data.data ?? []).map((x) => ({
-    value: String(x.cod_tipo_institucion ?? ''),
+    value: String(x.cod_tipo_institucion ?? '').trim(),
     label: x.nombre ?? '',
   }))
 }
@@ -88,8 +88,8 @@ export async function getEspecialidades(sede = '1'): Promise<Opcion[]> {
     DataResp<Array<{ cod_especialidad?: string | number; nombre?: string; nivel?: string }>>
   >('/catalogos/especialidades-docentes', { params: { sede } })
   return (data.data ?? []).map((x) => ({
-    value: String(x.cod_especialidad ?? ''),
-    label: x.nivel ? `${x.nivel} — ${x.nombre ?? ''}` : (x.nombre ?? ''),
+    value: String(x.cod_especialidad ?? '').trim(),
+    label: x.nivel ? `${x.nivel} — ${x.nombre ?? ''}` : (x.nombre ?? '').trim(),
   }))
 }
 
@@ -104,5 +104,8 @@ export async function getUbicaciones(
   const { data } = await api.get<DataResp<Estado[]>>('/catalogos/ubicaciones', {
     params: padre ? { tipo, padre } : { tipo },
   })
-  return (data.data ?? []).map((u) => ({ value: String(u.codigo ?? ''), label: u.nombre ?? '' }))
+  return (data.data ?? []).map((u) => ({
+    value: String(u.codigo ?? '').trim(),
+    label: u.nombre ?? '',
+  }))
 }

@@ -33,10 +33,11 @@ import { mensajeDeError } from '@/lib/parseError'
 
 type Tab = 'datos' | 'ubicacion' | 'laborales' | 'academica' | 'contacto' | 'roles'
 
+// SICE almacena estos campos como 'S' / 'N' (un carácter), no 'SI'/'NO'.
 const SI_NO = [
   { value: '', label: '— Seleccione —' },
-  { value: 'SI', label: 'Sí' },
-  { value: 'NO', label: 'No' },
+  { value: 'S', label: 'Sí' },
+  { value: 'N', label: 'No' },
 ]
 const CARGOS = ['Obrero', 'Administrativo', 'Docente']
 
@@ -292,7 +293,7 @@ export function Expediente() {
                     <SelectOptions options={SI_NO} />
                   </Select>
                 </Field>
-                {form.afrodescendiente === 'SI' && (
+                {form.afrodescendiente === 'S' && (
                   <Field label="Especifique">
                     <Input
                       value={form.afro_especifique}
@@ -420,7 +421,7 @@ export function Expediente() {
                 </Field>
               </div>
 
-              {form.trabajador_educacion === 'SI' && (
+              {form.trabajador_educacion === 'S' && (
                 <>
                   <hr className="divider" />
                   <SectionTitle icon="briefcase">Datos del empleo</SectionTitle>
@@ -458,7 +459,7 @@ export function Expediente() {
                 </>
               )}
 
-              {form.trabajador_educacion === 'NO' && (
+              {form.trabajador_educacion === 'N' && (
                 <>
                   <hr className="divider" />
                   <div className="form-grid">

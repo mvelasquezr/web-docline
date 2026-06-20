@@ -47,8 +47,9 @@ export interface OtrosDatos {
   privado_libertad?: string
 }
 
-/** Ubicación (tipo_ubic N/H/O): cada fila trae codest/codmun/codpar/tx_direccion. */
+/** Ubicación (tipo_ubic N/H/O): cada fila trae codpai/codest/codmun/codpar/tx_direccion. */
 interface Ubicacion {
+  codpai?: string
   codest?: string
   codmun?: string
   codpar?: string
@@ -185,8 +186,10 @@ export const EXPEDIENTE_VACIO: ExpedienteForm = {
   academicos: ACADEMICOS_VACIO,
 }
 
+// Recorta espacios: muchos códigos de SICE son char(N) con relleno (p. ej. '0 '),
+// que no casarían con el value (sin relleno) de las opciones del select.
 const str = (v: string | number | null | undefined): string =>
-  v === null || v === undefined ? '' : String(v)
+  v === null || v === undefined ? '' : String(v).trim()
 
 /** Normaliza un valor de ubicación: SICE entrega `0` (número) cuando no hay fila. */
 function ubic(v: unknown): Ubicacion {
@@ -229,6 +232,8 @@ export async function getExpediente(): Promise<ExpedienteForm> {
     cod_estado_civil: str(otros.cod_estado_civil),
     afrodescendiente: str(otros.afrodescendiente),
     afro_especifique: str(otros.afro_especifique),
+    // nacionalidad derivada del país de la ubicación de nacimiento (058 = Venezuela)
+    nacionalidad: uNac.codpai ? (str(uNac.codpai) === '058' ? 'VENEZOLANO' : 'EXTRANJERO') : '',
     // ubicación de nacimiento
     pais_est: str(uNac.codest),
     est_mun: str(uNac.codmun),
