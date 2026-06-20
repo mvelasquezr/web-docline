@@ -40,6 +40,30 @@ export async function getSecciones(periodo: string, modulo: string): Promise<Reg
   return data.data ?? []
 }
 
+/** Página de secciones del docente (listado paginado + búsqueda server-side). */
+export interface SeccionesDocentePage {
+  data: RegistroSice[]
+  total: number
+  page: number
+  step: number
+}
+
+/** Lista las secciones del docente logueado (GET /notas/secciones-docente). */
+export async function getSeccionesDocente(params: {
+  sede?: string
+  q?: string
+  page?: number
+  step?: number
+}): Promise<SeccionesDocentePage> {
+  const { data } = await api.get<SeccionesDocentePage>('/notas/secciones-docente', { params })
+  return {
+    data: data.data ?? [],
+    total: data.total ?? 0,
+    page: data.page ?? 1,
+    step: data.step ?? 20,
+  }
+}
+
 /** Estudiantes + notas de una sección (tNota/buscar). */
 export async function getEstudiantes(params: {
   periodo: string

@@ -1,19 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Card, CardHead, Btn, Field, Select } from '@/components/docline-ui'
+import { Card, CardHead, Btn, Field, Input } from '@/components/docline-ui'
 import { Icon } from '@/components/Icon'
 import {
-  getPeriodos,
-  getMaterias,
-  getSecciones,
+  getSeccionesDocente,
   getEstudiantes,
   guardarNotas,
-  getMunicipios,
   campo,
-  moduloDeCodigo,
   type RegistroSice,
 } from '@/lib/notas'
 import { descargarExcel } from '@/lib/excel'
-import { getEstados, getSedes, type Estado, type AulaTaller } from '@/lib/catalogos'
+
+const SEDE_DEFECTO = '1'
+const STEP = 10
 
 interface Fila extends RegistroSice {
   _nota: string
@@ -25,152 +23,77 @@ function bloqueada(obs: string): boolean {
   return /CONVALIDACION|EQUIVALENCIA|TRANSFERENCIA|ACREDITABLE|RETIRO/.test(o)
 }
 
+/** Clave de una sección (para resaltar la fila seleccionada). */
+function claveSeccion(r: RegistroSice): string {
+  return `${campo(r, 'cod_per_academico')}-${campo(r, 'cod_uni_cirricularpnf')}-${campo(r, 'seccion')}`
+}
+
 export function Notas() {
-  const [estados, setEstados] = useState<Estado[]>([])
-  const [aulas, setAulas] = useState<AulaTaller[]>([])
-  const [municipios, setMunicipios] = useState<Array<{ codigo: string; nombre: string }>>([])
-  const [estado, setEstado] = useState('') // estado (entidad) seleccionado
-  const [municipio, setMunicipio] = useState('') // municipio (codmun) seleccionado
-  const [sede, setSede] = useState('') // aula taller (cod_sede) seleccionada
-  const [periodos, setPeriodos] = useState<RegistroSice[]>([])
+  // Listado de secciones (paginado + buscador server-side)
+  const [q, setQ] = useState('')
+  const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [secciones, setSecciones] = useState<RegistroSice[]>([])
+  const [cargandoSecc, setCargandoSecc] = useState(false)
+
+  // Sección seleccionada (contexto para el acta)
+  const [sel, setSel] = useState<RegistroSice | null>(null)
   const [periodo, setPeriodo] = useState('')
   const [periodoTxt, setPeriodoTxt] = useState('')
-  const [materias, setMaterias] = useState<RegistroSice[]>([])
-  const [materiaCodigo, setMateriaCodigo] = useState('')
-  const [secciones, setSecciones] = useState<RegistroSice[]>([])
+  const [modulo, setModulo] = useState('')
   const [seccion, setSeccion] = useState('')
+  const [sede, setSede] = useState(SEDE_DEFECTO)
+
+  // Acta de calificaciones
   const [filas, setFilas] = useState<Fila[]>([])
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
 
-  const modulo = materiaCodigo ? moduloDeCodigo(materiaCodigo) : ''
-  const materiaSel = materias.find((m) => campo(m, 'codigo') === materiaCodigo)
+  const paginas = Math.max(1, Math.ceil(total / STEP))
+  const selKey = sel ? claveSeccion(sel) : ''
 
-  // Estados que tienen al menos un aula taller (para filtrar el selector).
-  const estadosConAula = useMemo(
-    () => estados.filter((e) => aulas.some((a) => String(a.codest) === e.codigo)),
-    [estados, aulas]
-  )
-  // Municipios del estado seleccionado que tienen aula taller.
-  const municipiosConSede = useMemo(
-    () =>
-      municipios.filter((m) =>
-        aulas.some((a) => String(a.codest) === estado && String(a.codmun) === m.codigo)
-      ),
-    [municipios, aulas, estado]
-  )
-  // Aulas taller del estado + municipio seleccionados.
-  const aulasDelMunicipio = useMemo(
-    () => aulas.filter((a) => String(a.codest) === estado && String(a.codmun) === municipio),
-    [aulas, estado, municipio]
-  )
-
-  // Carga inicial: estados + aulas taller. Por defecto se selecciona Cumaná (cod_sede 1),
-  // su estado y municipio, se cargan los municipios de ese estado y sus períodos.
+  // Carga del listado de secciones (debounce sobre q; reacciona a page).
   useEffect(() => {
-    Promise.all([getEstados(), getSedes()])
-      .then(([es, au]) => {
-        setEstados(es)
-        setAulas(au)
-        const def = au.find((a) => String(a.codigo) === '1') ?? au[0]
-        if (def) {
-          setEstado(String(def.codest))
-          setMunicipio(String(def.codmun))
-          setSede(String(def.codigo))
-          void getMunicipios(String(def.codest)).then(setMunicipios)
-          getPeriodos(String(def.codigo))
-            .then(setPeriodos)
-            .catch(() => setError('No se pudieron cargar los períodos.'))
-        }
-      })
-      .catch(() => setError('No se pudieron cargar las sedes (aulas taller).'))
-  }, [])
+    let vivo = true
+    const t = setTimeout(() => {
+      setCargandoSecc(true)
+      getSeccionesDocente({ sede: SEDE_DEFECTO, q, page, step: STEP })
+        .then((r) => {
+          if (!vivo) return
+          setSecciones(r.data)
+          setTotal(r.total)
+        })
+        .catch(() => vivo && setError('No se pudieron cargar las secciones.'))
+        .finally(() => vivo && setCargandoSecc(false))
+    }, 300)
+    return () => {
+      vivo = false
+      clearTimeout(t)
+    }
+  }, [q, page])
 
-  function resetDesde(nivel: 'periodo' | 'materia' | 'seccion') {
-    if (nivel === 'periodo') {
-      setMaterias([])
-      setMateriaCodigo('')
-    }
-    if (nivel === 'periodo' || nivel === 'materia') {
-      setSecciones([])
-      setSeccion('')
-    }
+  function buscar(v: string) {
+    setQ(v)
+    setPage(1)
+  }
+
+  function seleccionar(row: RegistroSice) {
+    const per = campo(row, 'cod_per_academico')
+    const mod = campo(row, 'cod_uni_cirricularpnf')
+    const sec = campo(row, 'seccion')
+    const sd = campo(row, 'cod_sede') || SEDE_DEFECTO
+    setSel(row)
+    setPeriodo(per)
+    setPeriodoTxt(campo(row, 'periodo'))
+    setModulo(mod)
+    setSeccion(sec)
+    setSede(sd)
     setFilas([])
     setAviso('')
-  }
-
-  // Estado (entidad) → carga sus municipios; resetea municipio/aula y debajo.
-  function cambiarEstado(v: string) {
-    setEstado(v)
-    setMunicipio('')
-    setMunicipios([])
-    setSede('')
-    setPeriodos([])
-    setPeriodo('')
-    setPeriodoTxt('')
-    resetDesde('periodo')
     setError('')
-    if (v)
-      getMunicipios(v)
-        .then(setMunicipios)
-        .catch(() => setError('No se pudieron cargar los municipios.'))
-  }
-
-  // Municipio → filtra las aulas taller; resetea la selección de aula y debajo.
-  function cambiarMunicipio(v: string) {
-    setMunicipio(v)
-    setSede('')
-    setPeriodos([])
-    setPeriodo('')
-    setPeriodoTxt('')
-    resetDesde('periodo')
-    setError('')
-  }
-
-  // Aula taller (cod_sede) → carga sus períodos.
-  function cambiarAula(v: string) {
-    setSede(v)
-    setPeriodos([])
-    setPeriodo('')
-    setPeriodoTxt('')
-    resetDesde('periodo')
-    setError('')
-    if (v)
-      getPeriodos(v)
-        .then(setPeriodos)
-        .catch(() => setError('No se pudieron cargar los períodos.'))
-  }
-
-  function cambiarPeriodo(v: string) {
-    setPeriodo(v)
-    setPeriodoTxt(
-      campo(periodos.find((p) => campo(p, 'cod_per_academico') === v) ?? {}, 'per_academicopnf')
-    )
-    resetDesde('periodo')
-    if (v)
-      getMaterias(v)
-        .then(setMaterias)
-        .catch(() => setError('No se pudieron cargar las materias.'))
-  }
-
-  function cambiarMateria(codigo: string) {
-    setMateriaCodigo(codigo)
-    resetDesde('materia')
-    const mod = codigo ? moduloDeCodigo(codigo) : ''
-    if (mod)
-      getSecciones(periodo, mod)
-        .then(setSecciones)
-        .catch(() => setError('No se pudieron cargar las secciones.'))
-  }
-
-  function cambiarSeccion(v: string) {
-    setSeccion(v)
-    setFilas([])
-    setAviso('')
-    if (!v) return
     setCargando(true)
-    getEstudiantes({ periodo, modulo, seccion: v, sede })
+    getEstudiantes({ periodo: per, modulo: mod, seccion: sec, sede: sd })
       .then((rows) => setFilas(rows.map((r) => ({ ...r, _nota: campo(r, 'cod_nota_letra') }))))
       .catch(() => setError('No se pudieron cargar los estudiantes.'))
       .finally(() => setCargando(false))
@@ -246,95 +169,8 @@ export function Notas() {
     <div className="fade-in">
       <div className="page-head">
         <h1>Carga de notas</h1>
-        <p>Registro de calificaciones por módulo y sección.</p>
+        <p>Busca y selecciona una de tus secciones para cargar el acta.</p>
       </div>
-
-      <Card style={{ marginBottom: '1.4rem' }}>
-        <div className="card-body">
-          <div className="form-grid">
-            <Field label="Estado">
-              <Select value={estado} onChange={(e) => cambiarEstado(e.target.value)}>
-                <option value="">Seleccione…</option>
-                {estadosConAula.map((e) => (
-                  <option key={e.codigo} value={e.codigo}>
-                    {e.nombre}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Municipio">
-              <Select
-                value={municipio}
-                onChange={(e) => cambiarMunicipio(e.target.value)}
-                disabled={!estado}
-              >
-                <option value="">Seleccione…</option>
-                {municipiosConSede.map((m) => (
-                  <option key={m.codigo} value={m.codigo}>
-                    {m.nombre}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Aula taller">
-              <Select
-                value={sede}
-                onChange={(e) => cambiarAula(e.target.value)}
-                disabled={!municipio}
-              >
-                <option value="">Seleccione…</option>
-                {aulasDelMunicipio.map((a) => (
-                  <option key={a.codigo} value={String(a.codigo)}>
-                    {a.nom}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Período">
-              <Select value={periodo} onChange={(e) => cambiarPeriodo(e.target.value)}>
-                <option value="">Seleccione…</option>
-                {periodos.map((p, i) => {
-                  const abierto = campo(p, 'cod_condicion') === '01'
-                  return (
-                    <option key={i} value={campo(p, 'cod_per_academico')}>
-                      {campo(p, 'per_academicopnf')}
-                      {abierto ? ' (abierto)' : ' (cerrado)'}
-                    </option>
-                  )
-                })}
-              </Select>
-            </Field>
-            <Field label="Módulo / Unidad curricular" span2>
-              <Select
-                value={materiaCodigo}
-                onChange={(e) => cambiarMateria(e.target.value)}
-                disabled={!periodo}
-              >
-                <option value="">Seleccione…</option>
-                {materias.map((m, i) => (
-                  <option key={i} value={campo(m, 'codigo')}>
-                    {campo(m, 'codigo_uni_curricularpnf')} {campo(m, 'nombre')}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="Sección">
-              <Select
-                value={seccion}
-                onChange={(e) => cambiarSeccion(e.target.value)}
-                disabled={!materiaCodigo}
-              >
-                <option value="">Seleccione…</option>
-                {secciones.map((s, i) => (
-                  <option key={i} value={campo(s, 'num_sec_plnanificacionpnf')}>
-                    {campo(s, 'num_sec_plnanificacionpnf')}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          </div>
-        </div>
-      </Card>
 
       {error && (
         <div
@@ -352,6 +188,98 @@ export function Notas() {
         </div>
       )}
 
+      {/* ---- Listado de secciones del docente (paginado + buscador) ---- */}
+      <Card style={{ marginBottom: '1.4rem' }}>
+        <CardHead
+          title="Mis secciones"
+          desc="Haz click en una sección para cargar su acta."
+          right={
+            <span className="muted" style={{ fontSize: '0.8rem' }}>
+              {total} {total === 1 ? 'sección' : 'secciones'}
+            </span>
+          }
+        />
+        <div className="card-body">
+          <Field label="Buscar" hint="Período, código, materia o sección.">
+            <Input
+              placeholder="Ej.: redes, INRAC413, sección 1…"
+              value={q}
+              onChange={(e) => buscar(e.target.value)}
+            />
+          </Field>
+        </div>
+        <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th>Período</th>
+                <th>Código</th>
+                <th>Materia</th>
+                <th className="num">Sección</th>
+                <th className="num">Estudiantes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {secciones.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={5}
+                    className="muted"
+                    style={{ textAlign: 'center', padding: '1.5rem' }}
+                  >
+                    {cargandoSecc ? 'Cargando…' : 'No se encontraron secciones.'}
+                  </td>
+                </tr>
+              ) : (
+                secciones.map((s) => {
+                  const activa = claveSeccion(s) === selKey
+                  return (
+                    <tr
+                      key={claveSeccion(s)}
+                      onClick={() => seleccionar(s)}
+                      style={{
+                        cursor: 'pointer',
+                        background: activa ? 'var(--accent)' : undefined,
+                      }}
+                    >
+                      <td className="num muted">{campo(s, 'periodo')}</td>
+                      <td className="codecell">{campo(s, 'codigo_materia')}</td>
+                      <td style={{ fontWeight: 500 }}>{campo(s, 'materia')}</td>
+                      <td className="num">{campo(s, 'seccion')}</td>
+                      <td className="num muted">{campo(s, 'num_estudiantes')}</td>
+                    </tr>
+                  )
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+        <div className="card-foot">
+          <span className="left muted">
+            Página {page} de {paginas}
+          </span>
+          <div className="grow" />
+          <Btn
+            variant="outline"
+            size="sm"
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1 || cargandoSecc}
+          >
+            Anterior
+          </Btn>
+          <Btn
+            variant="outline"
+            size="sm"
+            icon="chevronRight"
+            onClick={() => setPage((p) => Math.min(paginas, p + 1))}
+            disabled={page >= paginas || cargandoSecc}
+          >
+            Siguiente
+          </Btn>
+        </div>
+      </Card>
+
+      {/* ---- Stats ---- */}
       <div className="stat-row" style={{ marginBottom: '1.4rem' }}>
         <div className="stat">
           <div className="label">Estudiantes</div>
@@ -376,13 +304,14 @@ export function Notas() {
         </div>
       </div>
 
+      {/* ---- Acta de calificaciones ---- */}
       <Card>
         <CardHead
           title="Acta de calificaciones"
           desc={
-            materiaSel
-              ? `${campo(materiaSel, 'codigo_uni_curricularpnf')} ${campo(materiaSel, 'nombre')}${seccion ? ` · Sección ${seccion}` : ''}`
-              : 'Seleccione sede, período, módulo y sección para cargar la lista.'
+            sel
+              ? `${campo(sel, 'codigo_materia')} ${campo(sel, 'materia')} · Sección ${seccion}`
+              : 'Selecciona una sección de la lista para cargar el acta.'
           }
           right={
             <Btn
@@ -465,7 +394,6 @@ export function Notas() {
             Las notas menores a 10 se marcan en rojo. Recuerda guardar antes de salir.
           </span>
           <div className="grow" />
-          <Btn variant="ghost">Cancelar</Btn>
           <Btn
             variant="primary"
             icon="check"
