@@ -7,6 +7,17 @@ interface DataResp<T> {
   data: T
 }
 
+/** Municipios de un estado (para el filtro estado → municipio → aula taller). */
+export async function getMunicipios(
+  estado: string
+): Promise<Array<{ codigo: string; nombre: string }>> {
+  const { data } = await api.get<DataResp<Array<{ codigo: string; nombre: string }>>>(
+    '/catalogos/ubicaciones',
+    { params: { tipo: 'municipio', padre: estado } }
+  )
+  return data.data ?? []
+}
+
 /** Períodos del docente (tPeriodo/buscarPerDoc). */
 export async function getPeriodos(sede: string): Promise<RegistroSice[]> {
   const { data } = await api.get<DataResp<RegistroSice[]>>('/notas/periodos', { params: { sede } })

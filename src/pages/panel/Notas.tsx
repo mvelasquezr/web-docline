@@ -7,12 +7,12 @@ import {
   getSecciones,
   getEstudiantes,
   guardarNotas,
-  imprimirNomina,
+  getMunicipios,
   campo,
   moduloDeCodigo,
   type RegistroSice,
 } from '@/lib/notas'
-import { descargarPdfBase64 } from '@/lib/descargas'
+import { descargarExcel } from '@/lib/excel'
 import { getEstados, getSedes, type Estado, type AulaTaller } from '@/lib/catalogos'
 
 interface Fila extends RegistroSice {
@@ -28,7 +28,9 @@ function bloqueada(obs: string): boolean {
 export function Notas() {
   const [estados, setEstados] = useState<Estado[]>([])
   const [aulas, setAulas] = useState<AulaTaller[]>([])
+  const [municipios, setMunicipios] = useState<Array<{ codigo: string; nombre: string }>>([])
   const [estado, setEstado] = useState('') // estado (entidad) seleccionado
+  const [municipio, setMunicipio] = useState('') // municipio (codmun) seleccionado
   const [sede, setSede] = useState('') // aula taller (cod_sede) seleccionada
   const [periodos, setPeriodos] = useState<RegistroSice[]>([])
   const [periodo, setPeriodo] = useState('')
@@ -50,14 +52,22 @@ export function Notas() {
     () => estados.filter((e) => aulas.some((a) => String(a.codest) === e.codigo)),
     [estados, aulas]
   )
-  // Aulas taller del estado seleccionado.
-  const aulasDelEstado = useMemo(
-    () => aulas.filter((a) => String(a.codest) === estado),
-    [aulas, estado]
+  // Municipios del estado seleccionado que tienen aula taller.
+  const municipiosConSede = useMemo(
+    () =>
+      municipios.filter((m) =>
+        aulas.some((a) => String(a.codest) === estado && String(a.codmun) === m.codigo)
+      ),
+    [municipios, aulas, estado]
+  )
+  // Aulas taller del estado + municipio seleccionados.
+  const aulasDelMunicipio = useMemo(
+    () => aulas.filter((a) => String(a.codest) === estado && String(a.codmun) === municipio),
+    [aulas, estado, municipio]
   )
 
-  // Carga inicial: estados + aulas taller. Por defecto se selecciona Cumaná (cod_sede 1)
-  // y su estado, y se cargan sus períodos.
+  // Carga inicial: estados + aulas taller. Por defecto se selecciona Cumaná (cod_sede 1),
+  // su estado y municipio, se cargan los municipios de ese estado y sus períodos.
   useEffect(() => {
     Promise.all([getEstados(), getSedes()])
       .then(([es, au]) => {
@@ -66,7 +76,9 @@ export function Notas() {
         const def = au.find((a) => String(a.codigo) === '1') ?? au[0]
         if (def) {
           setEstado(String(def.codest))
+          setMunicipio(String(def.codmun))
           setSede(String(def.codigo))
+          void getMunicipios(String(def.codest)).then(setMunicipios)
           getPeriodos(String(def.codigo))
             .then(setPeriodos)
             .catch(() => setError('No se pudieron cargar los períodos.'))
@@ -88,9 +100,26 @@ export function Notas() {
     setAviso('')
   }
 
-  // Estado (entidad) → filtra las aulas taller; resetea la selección de aula y debajo.
+  // Estado (entidad) → carga sus municipios; resetea municipio/aula y debajo.
   function cambiarEstado(v: string) {
     setEstado(v)
+    setMunicipio('')
+    setMunicipios([])
+    setSede('')
+    setPeriodos([])
+    setPeriodo('')
+    setPeriodoTxt('')
+    resetDesde('periodo')
+    setError('')
+    if (v)
+      getMunicipios(v)
+        .then(setMunicipios)
+        .catch(() => setError('No se pudieron cargar los municipios.'))
+  }
+
+  // Municipio → filtra las aulas taller; resetea la selección de aula y debajo.
+  function cambiarMunicipio(v: string) {
+    setMunicipio(v)
     setSede('')
     setPeriodos([])
     setPeriodo('')
@@ -194,21 +223,22 @@ export function Notas() {
     }
   }
 
-  async function imprimir() {
+  async function descargarNomina() {
     setError('')
-    if (!seccion) return
-    setCargando(true)
+    if (filas.length === 0) return
+    const rows = filas.map((f, i) => ({
+      Nº: i + 1,
+      Cédula: campo(f, 'cedula_estudiante'),
+      Apellidos: campo(f, 'ape_estudiante'),
+      Nombres: campo(f, 'nom_estudiante'),
+      Correo: campo(f, 'email'),
+      Teléfono: campo(f, 'tel_cel_estudiante'),
+      Nota: f._nota || campo(f, 'cod_nota_letra'),
+    }))
     try {
-      const pdf = await imprimirNomina({ periodo, periodotxt: periodoTxt, modulo, seccion, sede })
-      if (!pdf) {
-        setError('No se pudo generar la nómina.')
-        return
-      }
-      descargarPdfBase64(pdf, `nomina-${modulo}-${seccion}.pdf`)
+      await descargarExcel(rows, `nomina-${modulo}-${seccion}.xlsx`, 'Nómina')
     } catch {
-      setError('No se pudo generar la nómina.')
-    } finally {
-      setCargando(false)
+      setError('No se pudo generar la nómina en Excel.')
     }
   }
 
@@ -232,10 +262,28 @@ export function Notas() {
                 ))}
               </Select>
             </Field>
-            <Field label="Aula taller">
-              <Select value={sede} onChange={(e) => cambiarAula(e.target.value)} disabled={!estado}>
+            <Field label="Municipio">
+              <Select
+                value={municipio}
+                onChange={(e) => cambiarMunicipio(e.target.value)}
+                disabled={!estado}
+              >
                 <option value="">Seleccione…</option>
-                {aulasDelEstado.map((a) => (
+                {municipiosConSede.map((m) => (
+                  <option key={m.codigo} value={m.codigo}>
+                    {m.nombre}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Aula taller">
+              <Select
+                value={sede}
+                onChange={(e) => cambiarAula(e.target.value)}
+                disabled={!municipio}
+              >
+                <option value="">Seleccione…</option>
+                {aulasDelMunicipio.map((a) => (
                   <option key={a.codigo} value={String(a.codigo)}>
                     {a.nom}
                   </option>
@@ -340,11 +388,11 @@ export function Notas() {
             <Btn
               variant="outline"
               size="sm"
-              icon="printer"
-              onClick={imprimir}
-              disabled={cargando || !seccion}
+              icon="download"
+              onClick={() => void descargarNomina()}
+              disabled={cargando || filas.length === 0}
             >
-              Imprimir nómina
+              Descargar nómina (Excel)
             </Btn>
           }
         />
