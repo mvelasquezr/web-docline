@@ -191,6 +191,8 @@ export function Expediente() {
 
   const esEstudiante = cuenta?.es_estudiante ?? false
   const esDocente = cuenta?.es_docente ?? false
+  // Egresado sin inscripción vigente: puede ver el expediente pero no modificarlo.
+  const soloLectura = (cuenta?.es_graduado ?? false) && !esEstudiante
   const tipos = cuenta?.type_str ?? []
   const estadosCuenta = cuenta?.status_str ?? []
   const deptos = cuenta?.adicional ?? []
@@ -200,8 +202,19 @@ export function Expediente() {
     <div className="fade-in">
       <div className="page-head">
         <h1>Expediente del estudiante</h1>
-        <p>Consulta y actualiza todos tus datos registrados en el sistema.</p>
+        <p>
+          {soloLectura
+            ? 'Consulta de tus datos registrados en el sistema (solo lectura).'
+            : 'Consulta y actualiza todos tus datos registrados en el sistema.'}
+        </p>
       </div>
+
+      {soloLectura && (
+        <div className="info-banner" style={{ marginBottom: '1.2rem' }}>
+          <Icon name="info" size={18} />
+          Vista de solo lectura: como egresado puedes consultar tu expediente pero no modificarlo.
+        </div>
+      )}
 
       {error && (
         <div
@@ -233,452 +246,477 @@ export function Expediente() {
           onChange={(id) => setTab(id as Tab)}
         />
 
-        {tab === 'datos' && (
-          <Card>
-            <CardHead
-              title="Datos personales"
-              desc="Información de identidad y contacto del estudiante."
-            />
-            <div className="card-body">
-              <div className="form-grid">
-                <Field label="Cédula de identidad">
-                  <Input value={cuenta?.cedula ?? ''} readOnly />
-                </Field>
-                <Field label="Sexo">
-                  <Select value={form.sexo} onChange={(e) => set('sexo')(e.target.value)}>
-                    <SelectOptions options={['', 'MASCULINO', 'FEMENINO']} />
-                  </Select>
-                </Field>
-                <Field label="Fecha de nacimiento">
-                  <Input
-                    value={form.fecha_otro}
-                    onChange={(e) => set('fecha_otro')(e.target.value)}
-                    placeholder="dd/mm/aaaa"
-                  />
-                </Field>
-                <Field label="Estado civil">
-                  <Select
-                    value={form.cod_estado_civil}
-                    onChange={(e) => set('cod_estado_civil')(e.target.value)}
-                  >
-                    <SelectOptions options={estadosCiviles} />
-                  </Select>
-                </Field>
-                <Field label="Teléfono celular">
-                  <Input value={form.tlfcel} onChange={(e) => set('tlfcel')(e.target.value)} />
-                </Field>
-                <Field label="Teléfono de residencia">
-                  <Input value={form.tlf} onChange={(e) => set('tlf')(e.target.value)} />
-                </Field>
-                <Field label="Otro teléfono">
-                  <Input value={form.tlfop} onChange={(e) => set('tlfop')(e.target.value)} />
-                </Field>
-                <Field label="Correo electrónico">
-                  <Input
-                    type="email"
-                    value={form.email}
-                    onChange={(e) => set('email')(e.target.value)}
-                  />
-                </Field>
-                <Field label="Etnia">
-                  <Select value={form.etnia} onChange={(e) => set('etnia')(e.target.value)}>
-                    <SelectOptions options={etnias} />
-                  </Select>
-                </Field>
-                <Field label="Discapacidad">
-                  <Select
-                    value={form.discapacidad}
-                    onChange={(e) => set('discapacidad')(e.target.value)}
-                  >
-                    <SelectOptions options={discapacidades} />
-                  </Select>
-                </Field>
-                <Field label="¿Afrodescendiente?">
-                  <Select
-                    value={form.afrodescendiente}
-                    onChange={(e) => set('afrodescendiente')(e.target.value)}
-                  >
-                    <SelectOptions options={SI_NO} />
-                  </Select>
-                </Field>
-                {form.afrodescendiente === 'S' && (
-                  <Field label="Especifique">
+        {/* En modo solo lectura (egresado) el fieldset deshabilita todos los campos. */}
+        <fieldset
+          disabled={soloLectura}
+          style={{
+            border: 0,
+            padding: 0,
+            margin: 0,
+            minInlineSize: 'auto',
+            display: 'grid',
+            gap: '1.4rem',
+          }}
+        >
+          {tab === 'datos' && (
+            <Card>
+              <CardHead
+                title="Datos personales"
+                desc="Información de identidad y contacto del estudiante."
+              />
+              <div className="card-body">
+                <div className="form-grid">
+                  <Field label="Cédula de identidad">
+                    <Input value={cuenta?.cedula ?? ''} readOnly />
+                  </Field>
+                  <Field label="Sexo">
+                    <Select value={form.sexo} onChange={(e) => set('sexo')(e.target.value)}>
+                      <SelectOptions options={['', 'MASCULINO', 'FEMENINO']} />
+                    </Select>
+                  </Field>
+                  <Field label="Fecha de nacimiento">
                     <Input
-                      value={form.afro_especifique}
-                      onChange={(e) => set('afro_especifique')(e.target.value)}
+                      value={form.fecha_otro}
+                      onChange={(e) => set('fecha_otro')(e.target.value)}
+                      placeholder="dd/mm/aaaa"
                     />
                   </Field>
-                )}
-                <Field label="Plantel de procedencia" span2>
-                  <Input value={form.liceo} onChange={(e) => set('liceo')(e.target.value)} />
-                </Field>
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {tab === 'ubicacion' && (
-          <Card>
-            <CardHead title="Ubicación" desc="Direcciones de nacimiento, habitación y opcional." />
-            <div className="card-body" style={{ display: 'flex', flexDirection: 'column' }}>
-              <Field label="Nacionalidad">
-                <Select
-                  value={form.nacionalidad}
-                  onChange={(e) => set('nacionalidad')(e.target.value)}
-                >
-                  <SelectOptions options={['', 'VENEZOLANO', 'EXTRANJERO']} />
-                </Select>
-              </Field>
-
-              <hr className="divider" />
-              <SectionTitle icon="mapPin">Lugar de nacimiento</SectionTitle>
-              <div className="form-grid">
-                <Field label="Estado">
-                  <Select value={form.pais_est} onChange={(e) => set('pais_est')(e.target.value)}>
-                    <SelectOptions options={estados} />
-                  </Select>
-                </Field>
-                <Field label="Municipio">
-                  <Select value={form.est_mun} onChange={(e) => set('est_mun')(e.target.value)}>
-                    <SelectOptions options={conPlaceholder(munNac)} />
-                  </Select>
-                </Field>
-                <Field label="Parroquia">
-                  <Select
-                    value={form.ciudad_parro}
-                    onChange={(e) => set('ciudad_parro')(e.target.value)}
-                  >
-                    <SelectOptions options={conPlaceholder(parNac)} />
-                  </Select>
-                </Field>
-                <Field label="Dirección" span2>
-                  <Input
-                    value={form.txdir_nac}
-                    onChange={(e) => set('txdir_nac')(e.target.value)}
-                  />
-                </Field>
-              </div>
-
-              <hr className="divider" />
-              <SectionTitle icon="mapPin">Dirección de habitación</SectionTitle>
-              <div className="form-grid">
-                <Field label="Estado">
-                  <Select value={form.est_hab} onChange={(e) => set('est_hab')(e.target.value)}>
-                    <SelectOptions options={estados} />
-                  </Select>
-                </Field>
-                <Field label="Municipio">
-                  <Select value={form.mun_hab} onChange={(e) => set('mun_hab')(e.target.value)}>
-                    <SelectOptions options={conPlaceholder(munHab)} />
-                  </Select>
-                </Field>
-                <Field label="Parroquia">
-                  <Select value={form.parro_hab} onChange={(e) => set('parro_hab')(e.target.value)}>
-                    <SelectOptions options={conPlaceholder(parHab)} />
-                  </Select>
-                </Field>
-                <Field label="Dirección" span2>
-                  <Input
-                    value={form.txdir_hab}
-                    onChange={(e) => set('txdir_hab')(e.target.value)}
-                  />
-                </Field>
-              </div>
-
-              <hr className="divider" />
-              <SectionTitle icon="mapPin">Dirección opcional</SectionTitle>
-              <div className="form-grid">
-                <Field label="Estado">
-                  <Select value={form.est_op} onChange={(e) => set('est_op')(e.target.value)}>
-                    <SelectOptions options={estados} />
-                  </Select>
-                </Field>
-                <Field label="Municipio">
-                  <Select value={form.mun_op} onChange={(e) => set('mun_op')(e.target.value)}>
-                    <SelectOptions options={conPlaceholder(munOpc)} />
-                  </Select>
-                </Field>
-                <Field label="Parroquia">
-                  <Select value={form.parro_op} onChange={(e) => set('parro_op')(e.target.value)}>
-                    <SelectOptions options={conPlaceholder(parOpc)} />
-                  </Select>
-                </Field>
-                <Field label="Dirección" span2>
-                  <Input value={form.txdir_op} onChange={(e) => set('txdir_op')(e.target.value)} />
-                </Field>
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {tab === 'laborales' && (
-          <Card>
-            <CardHead
-              title="Datos laborales"
-              desc="Situación laboral y acceso tecnológico del estudiante."
-            />
-            <div className="card-body" style={{ display: 'flex', flexDirection: 'column' }}>
-              <div className="form-grid">
-                <Field label="¿Trabajador de la educación?">
-                  <Select
-                    value={form.trabajador_educacion}
-                    onChange={(e) => set('trabajador_educacion')(e.target.value)}
-                  >
-                    <SelectOptions options={SI_NO} />
-                  </Select>
-                </Field>
-              </div>
-
-              {form.trabajador_educacion === 'S' && (
-                <>
-                  <hr className="divider" />
-                  <SectionTitle icon="briefcase">Datos del empleo</SectionTitle>
-                  <div className="form-grid">
-                    <Field label="Lugar / institución" span2>
+                  <Field label="Estado civil">
+                    <Select
+                      value={form.cod_estado_civil}
+                      onChange={(e) => set('cod_estado_civil')(e.target.value)}
+                    >
+                      <SelectOptions options={estadosCiviles} />
+                    </Select>
+                  </Field>
+                  <Field label="Teléfono celular">
+                    <Input value={form.tlfcel} onChange={(e) => set('tlfcel')(e.target.value)} />
+                  </Field>
+                  <Field label="Teléfono de residencia">
+                    <Input value={form.tlf} onChange={(e) => set('tlf')(e.target.value)} />
+                  </Field>
+                  <Field label="Otro teléfono">
+                    <Input value={form.tlfop} onChange={(e) => set('tlfop')(e.target.value)} />
+                  </Field>
+                  <Field label="Correo electrónico">
+                    <Input
+                      type="email"
+                      value={form.email}
+                      onChange={(e) => set('email')(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Etnia">
+                    <Select value={form.etnia} onChange={(e) => set('etnia')(e.target.value)}>
+                      <SelectOptions options={etnias} />
+                    </Select>
+                  </Field>
+                  <Field label="Discapacidad">
+                    <Select
+                      value={form.discapacidad}
+                      onChange={(e) => set('discapacidad')(e.target.value)}
+                    >
+                      <SelectOptions options={discapacidades} />
+                    </Select>
+                  </Field>
+                  <Field label="¿Afrodescendiente?">
+                    <Select
+                      value={form.afrodescendiente}
+                      onChange={(e) => set('afrodescendiente')(e.target.value)}
+                    >
+                      <SelectOptions options={SI_NO} />
+                    </Select>
+                  </Field>
+                  {form.afrodescendiente === 'S' && (
+                    <Field label="Especifique">
                       <Input
-                        value={form.lugar_trabajo}
-                        onChange={(e) => set('lugar_trabajo')(e.target.value)}
+                        value={form.afro_especifique}
+                        onChange={(e) => set('afro_especifique')(e.target.value)}
                       />
                     </Field>
-                    <Field label="Tipo de institución">
-                      <Select
-                        value={form.cod_tipo_institucion}
-                        onChange={(e) => set('cod_tipo_institucion')(e.target.value)}
-                      >
-                        <SelectOptions options={tiposInstitucion} />
-                      </Select>
-                    </Field>
-                    <Field label="Cargo">
-                      <Select value={form.cargo} onChange={(e) => set('cargo')(e.target.value)}>
-                        <SelectOptions options={['', ...CARGOS]} />
-                      </Select>
-                    </Field>
-                    {form.cargo === 'Docente' && (
-                      <Field label="Especialidad" span2>
+                  )}
+                  <Field label="Plantel de procedencia" span2>
+                    <Input value={form.liceo} onChange={(e) => set('liceo')(e.target.value)} />
+                  </Field>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {tab === 'ubicacion' && (
+            <Card>
+              <CardHead
+                title="Ubicación"
+                desc="Direcciones de nacimiento, habitación y opcional."
+              />
+              <div className="card-body" style={{ display: 'flex', flexDirection: 'column' }}>
+                <Field label="Nacionalidad">
+                  <Select
+                    value={form.nacionalidad}
+                    onChange={(e) => set('nacionalidad')(e.target.value)}
+                  >
+                    <SelectOptions options={['', 'VENEZOLANO', 'EXTRANJERO']} />
+                  </Select>
+                </Field>
+
+                <hr className="divider" />
+                <SectionTitle icon="mapPin">Lugar de nacimiento</SectionTitle>
+                <div className="form-grid">
+                  <Field label="Estado">
+                    <Select value={form.pais_est} onChange={(e) => set('pais_est')(e.target.value)}>
+                      <SelectOptions options={estados} />
+                    </Select>
+                  </Field>
+                  <Field label="Municipio">
+                    <Select value={form.est_mun} onChange={(e) => set('est_mun')(e.target.value)}>
+                      <SelectOptions options={conPlaceholder(munNac)} />
+                    </Select>
+                  </Field>
+                  <Field label="Parroquia">
+                    <Select
+                      value={form.ciudad_parro}
+                      onChange={(e) => set('ciudad_parro')(e.target.value)}
+                    >
+                      <SelectOptions options={conPlaceholder(parNac)} />
+                    </Select>
+                  </Field>
+                  <Field label="Dirección" span2>
+                    <Input
+                      value={form.txdir_nac}
+                      onChange={(e) => set('txdir_nac')(e.target.value)}
+                    />
+                  </Field>
+                </div>
+
+                <hr className="divider" />
+                <SectionTitle icon="mapPin">Dirección de habitación</SectionTitle>
+                <div className="form-grid">
+                  <Field label="Estado">
+                    <Select value={form.est_hab} onChange={(e) => set('est_hab')(e.target.value)}>
+                      <SelectOptions options={estados} />
+                    </Select>
+                  </Field>
+                  <Field label="Municipio">
+                    <Select value={form.mun_hab} onChange={(e) => set('mun_hab')(e.target.value)}>
+                      <SelectOptions options={conPlaceholder(munHab)} />
+                    </Select>
+                  </Field>
+                  <Field label="Parroquia">
+                    <Select
+                      value={form.parro_hab}
+                      onChange={(e) => set('parro_hab')(e.target.value)}
+                    >
+                      <SelectOptions options={conPlaceholder(parHab)} />
+                    </Select>
+                  </Field>
+                  <Field label="Dirección" span2>
+                    <Input
+                      value={form.txdir_hab}
+                      onChange={(e) => set('txdir_hab')(e.target.value)}
+                    />
+                  </Field>
+                </div>
+
+                <hr className="divider" />
+                <SectionTitle icon="mapPin">Dirección opcional</SectionTitle>
+                <div className="form-grid">
+                  <Field label="Estado">
+                    <Select value={form.est_op} onChange={(e) => set('est_op')(e.target.value)}>
+                      <SelectOptions options={estados} />
+                    </Select>
+                  </Field>
+                  <Field label="Municipio">
+                    <Select value={form.mun_op} onChange={(e) => set('mun_op')(e.target.value)}>
+                      <SelectOptions options={conPlaceholder(munOpc)} />
+                    </Select>
+                  </Field>
+                  <Field label="Parroquia">
+                    <Select value={form.parro_op} onChange={(e) => set('parro_op')(e.target.value)}>
+                      <SelectOptions options={conPlaceholder(parOpc)} />
+                    </Select>
+                  </Field>
+                  <Field label="Dirección" span2>
+                    <Input
+                      value={form.txdir_op}
+                      onChange={(e) => set('txdir_op')(e.target.value)}
+                    />
+                  </Field>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {tab === 'laborales' && (
+            <Card>
+              <CardHead
+                title="Datos laborales"
+                desc="Situación laboral y acceso tecnológico del estudiante."
+              />
+              <div className="card-body" style={{ display: 'flex', flexDirection: 'column' }}>
+                <div className="form-grid">
+                  <Field label="¿Trabajador de la educación?">
+                    <Select
+                      value={form.trabajador_educacion}
+                      onChange={(e) => set('trabajador_educacion')(e.target.value)}
+                    >
+                      <SelectOptions options={SI_NO} />
+                    </Select>
+                  </Field>
+                </div>
+
+                {form.trabajador_educacion === 'S' && (
+                  <>
+                    <hr className="divider" />
+                    <SectionTitle icon="briefcase">Datos del empleo</SectionTitle>
+                    <div className="form-grid">
+                      <Field label="Lugar / institución" span2>
+                        <Input
+                          value={form.lugar_trabajo}
+                          onChange={(e) => set('lugar_trabajo')(e.target.value)}
+                        />
+                      </Field>
+                      <Field label="Tipo de institución">
                         <Select
-                          value={form.cod_especialidad}
-                          onChange={(e) => set('cod_especialidad')(e.target.value)}
+                          value={form.cod_tipo_institucion}
+                          onChange={(e) => set('cod_tipo_institucion')(e.target.value)}
                         >
-                          <SelectOptions options={especialidades} />
+                          <SelectOptions options={tiposInstitucion} />
                         </Select>
                       </Field>
-                    )}
-                  </div>
-                </>
-              )}
-
-              {form.trabajador_educacion === 'N' && (
-                <>
-                  <hr className="divider" />
-                  <div className="form-grid">
-                    <Field label="Comuna" span2>
-                      <Input value={form.comuna} onChange={(e) => set('comuna')(e.target.value)} />
-                    </Field>
-                  </div>
-                </>
-              )}
-
-              <hr className="divider" />
-              <SectionTitle icon="settings">Acceso tecnológico</SectionTitle>
-              <div className="form-grid">
-                <Field label="¿Disposición multimodal?">
-                  <Select
-                    value={form.multimodal}
-                    onChange={(e) => set('multimodal')(e.target.value)}
-                  >
-                    <SelectOptions options={SI_NO} />
-                  </Select>
-                </Field>
-                <Field label="¿Acceso a internet?">
-                  <Select value={form.internet} onChange={(e) => set('internet')(e.target.value)}>
-                    <SelectOptions options={SI_NO} />
-                  </Select>
-                </Field>
-                <Field label="Tipos de internet" span2>
-                  <Input
-                    value={form.internet_tipos}
-                    onChange={(e) => set('internet_tipos')(e.target.value)}
-                    placeholder="ABA, Móvil, Wifi…"
-                  />
-                </Field>
-                <Field label="¿Dispone de dispositivo?">
-                  <Select
-                    value={form.dispositivo}
-                    onChange={(e) => set('dispositivo')(e.target.value)}
-                  >
-                    <SelectOptions options={SI_NO} />
-                  </Select>
-                </Field>
-                <Field label="Tipos de dispositivo">
-                  <Input
-                    value={form.dispositivo_tipos}
-                    onChange={(e) => set('dispositivo_tipos')(e.target.value)}
-                    placeholder="Laptop, Teléfono…"
-                  />
-                </Field>
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {tab === 'academica' && (
-          <Card>
-            <CardHead
-              title="Acreditación académica"
-              desc="Títulos obtenidos y ficha académica institucional (solo lectura)."
-            />
-            <div className="card-body" style={{ display: 'flex', flexDirection: 'column' }}>
-              <SectionTitle icon="graduation">Pregrado</SectionTitle>
-              <div className="form-grid">
-                <Field label="Título de pregrado">
-                  <Input
-                    value={form.titulo_pregrado}
-                    onChange={(e) => set('titulo_pregrado')(e.target.value)}
-                  />
-                </Field>
-                <Field label="Institución">
-                  <Input
-                    value={form.institucion_pregrado}
-                    onChange={(e) => set('institucion_pregrado')(e.target.value)}
-                  />
-                </Field>
-                <Field label="Año">
-                  <Input
-                    value={form.ano_pregrado}
-                    onChange={(e) => set('ano_pregrado')(e.target.value)}
-                    inputMode="numeric"
-                  />
-                </Field>
-              </div>
-
-              <hr className="divider" />
-              <SectionTitle icon="graduation">Postgrado</SectionTitle>
-              <div className="form-grid">
-                <Field label="Título de postgrado">
-                  <Input
-                    value={form.titulo_postgrado}
-                    onChange={(e) => set('titulo_postgrado')(e.target.value)}
-                  />
-                </Field>
-                <Field label="Institución">
-                  <Input
-                    value={form.institucion_postgrado}
-                    onChange={(e) => set('institucion_postgrado')(e.target.value)}
-                  />
-                </Field>
-                <Field label="Año">
-                  <Input
-                    value={form.ano_postgrado}
-                    onChange={(e) => set('ano_postgrado')(e.target.value)}
-                    inputMode="numeric"
-                  />
-                </Field>
-              </div>
-
-              <hr className="divider" />
-              <SectionTitle icon="bookOpen">Ficha académica (solo lectura)</SectionTitle>
-              <div className="form-grid">
-                <Field label="Mención / PNF">
-                  <Plain value={ac.nom_mencion || '—'} />
-                </Field>
-                <Field label="Condición">
-                  <Plain value={ac.des_condicion || '—'} />
-                </Field>
-                <Field label="Sede">
-                  <Plain value={ac.cod_sede || '—'} />
-                </Field>
-                <Field label="Período de ingreso">
-                  <Plain value={ac.periodo_ingreso || '—'} />
-                </Field>
-                <Field label="RUSNIES">
-                  <Plain value={ac.rusnies || '—'} />
-                </Field>
-                <Field label="Instrucción (bachiller)">
-                  <Plain value={ac.instruccion || '—'} />
-                </Field>
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {tab === 'contacto' && (
-          <Card>
-            <CardHead
-              title="Contacto de emergencia"
-              desc="Persona a contactar en caso de emergencia."
-            />
-            <div className="card-body">
-              <div className="form-grid">
-                <Field label="Nombre del contacto">
-                  <Input
-                    value={form.contacto_emergencia_nombre}
-                    onChange={(e) => set('contacto_emergencia_nombre')(e.target.value)}
-                  />
-                </Field>
-                <Field label="Teléfono del contacto">
-                  <Input
-                    value={form.contacto_emergencia_tlf}
-                    onChange={(e) => set('contacto_emergencia_tlf')(e.target.value)}
-                  />
-                </Field>
-              </div>
-            </div>
-          </Card>
-        )}
-
-        {tab === 'roles' && (
-          <Card>
-            <CardHead title="Roles" desc="Vínculos activos con la institución." />
-            <div
-              className="card-body"
-              style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}
-            >
-              <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-                {esEstudiante && (
-                  <Badge variant="primary" dot>
-                    Estudiante
-                  </Badge>
-                )}
-                {esDocente && (
-                  <Badge variant="primary" dot>
-                    Docente
-                  </Badge>
-                )}
-                {!esEstudiante && !esDocente && <Badge variant="muted">Personal</Badge>}
-              </div>
-
-              {tipos.length > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                  {tipos.map((t, i) => (
-                    <div
-                      key={i}
-                      style={{
-                        display: 'flex',
-                        gap: '0.6rem',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <Badge variant="muted">{t}</Badge>
-                      {estadosCuenta[i] && <span className="muted">{estadosCuenta[i]}</span>}
-                      {deptos[i] && (
-                        <span className="muted" style={{ fontSize: '0.82rem' }}>
-                          · {deptos[i]}
-                        </span>
+                      <Field label="Cargo">
+                        <Select value={form.cargo} onChange={(e) => set('cargo')(e.target.value)}>
+                          <SelectOptions options={['', ...CARGOS]} />
+                        </Select>
+                      </Field>
+                      {form.cargo === 'Docente' && (
+                        <Field label="Especialidad" span2>
+                          <Select
+                            value={form.cod_especialidad}
+                            onChange={(e) => set('cod_especialidad')(e.target.value)}
+                          >
+                            <SelectOptions options={especialidades} />
+                          </Select>
+                        </Field>
                       )}
                     </div>
-                  ))}
+                  </>
+                )}
+
+                {form.trabajador_educacion === 'N' && (
+                  <>
+                    <hr className="divider" />
+                    <div className="form-grid">
+                      <Field label="Comuna" span2>
+                        <Input
+                          value={form.comuna}
+                          onChange={(e) => set('comuna')(e.target.value)}
+                        />
+                      </Field>
+                    </div>
+                  </>
+                )}
+
+                <hr className="divider" />
+                <SectionTitle icon="settings">Acceso tecnológico</SectionTitle>
+                <div className="form-grid">
+                  <Field label="¿Disposición multimodal?">
+                    <Select
+                      value={form.multimodal}
+                      onChange={(e) => set('multimodal')(e.target.value)}
+                    >
+                      <SelectOptions options={SI_NO} />
+                    </Select>
+                  </Field>
+                  <Field label="¿Acceso a internet?">
+                    <Select value={form.internet} onChange={(e) => set('internet')(e.target.value)}>
+                      <SelectOptions options={SI_NO} />
+                    </Select>
+                  </Field>
+                  <Field label="Tipos de internet" span2>
+                    <Input
+                      value={form.internet_tipos}
+                      onChange={(e) => set('internet_tipos')(e.target.value)}
+                      placeholder="ABA, Móvil, Wifi…"
+                    />
+                  </Field>
+                  <Field label="¿Dispone de dispositivo?">
+                    <Select
+                      value={form.dispositivo}
+                      onChange={(e) => set('dispositivo')(e.target.value)}
+                    >
+                      <SelectOptions options={SI_NO} />
+                    </Select>
+                  </Field>
+                  <Field label="Tipos de dispositivo">
+                    <Input
+                      value={form.dispositivo_tipos}
+                      onChange={(e) => set('dispositivo_tipos')(e.target.value)}
+                      placeholder="Laptop, Teléfono…"
+                    />
+                  </Field>
                 </div>
-              )}
+              </div>
+            </Card>
+          )}
 
-              <span className="muted" style={{ fontSize: '0.82rem' }}>
-                Los roles se asignan en Control de Estudios y no son editables desde aquí.
-              </span>
-            </div>
-          </Card>
-        )}
+          {tab === 'academica' && (
+            <Card>
+              <CardHead
+                title="Acreditación académica"
+                desc="Títulos obtenidos y ficha académica institucional (solo lectura)."
+              />
+              <div className="card-body" style={{ display: 'flex', flexDirection: 'column' }}>
+                <SectionTitle icon="graduation">Pregrado</SectionTitle>
+                <div className="form-grid">
+                  <Field label="Título de pregrado">
+                    <Input
+                      value={form.titulo_pregrado}
+                      onChange={(e) => set('titulo_pregrado')(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Institución">
+                    <Input
+                      value={form.institucion_pregrado}
+                      onChange={(e) => set('institucion_pregrado')(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Año">
+                    <Input
+                      value={form.ano_pregrado}
+                      onChange={(e) => set('ano_pregrado')(e.target.value)}
+                      inputMode="numeric"
+                    />
+                  </Field>
+                </div>
 
-        {tab !== 'roles' && (
+                <hr className="divider" />
+                <SectionTitle icon="graduation">Postgrado</SectionTitle>
+                <div className="form-grid">
+                  <Field label="Título de postgrado">
+                    <Input
+                      value={form.titulo_postgrado}
+                      onChange={(e) => set('titulo_postgrado')(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Institución">
+                    <Input
+                      value={form.institucion_postgrado}
+                      onChange={(e) => set('institucion_postgrado')(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Año">
+                    <Input
+                      value={form.ano_postgrado}
+                      onChange={(e) => set('ano_postgrado')(e.target.value)}
+                      inputMode="numeric"
+                    />
+                  </Field>
+                </div>
+
+                <hr className="divider" />
+                <SectionTitle icon="bookOpen">Ficha académica (solo lectura)</SectionTitle>
+                <div className="form-grid">
+                  <Field label="Mención / PNF">
+                    <Plain value={ac.nom_mencion || '—'} />
+                  </Field>
+                  <Field label="Condición">
+                    <Plain value={ac.des_condicion || '—'} />
+                  </Field>
+                  <Field label="Sede">
+                    <Plain value={ac.cod_sede || '—'} />
+                  </Field>
+                  <Field label="Período de ingreso">
+                    <Plain value={ac.periodo_ingreso || '—'} />
+                  </Field>
+                  <Field label="RUSNIES">
+                    <Plain value={ac.rusnies || '—'} />
+                  </Field>
+                  <Field label="Instrucción (bachiller)">
+                    <Plain value={ac.instruccion || '—'} />
+                  </Field>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {tab === 'contacto' && (
+            <Card>
+              <CardHead
+                title="Contacto de emergencia"
+                desc="Persona a contactar en caso de emergencia."
+              />
+              <div className="card-body">
+                <div className="form-grid">
+                  <Field label="Nombre del contacto">
+                    <Input
+                      value={form.contacto_emergencia_nombre}
+                      onChange={(e) => set('contacto_emergencia_nombre')(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Teléfono del contacto">
+                    <Input
+                      value={form.contacto_emergencia_tlf}
+                      onChange={(e) => set('contacto_emergencia_tlf')(e.target.value)}
+                    />
+                  </Field>
+                </div>
+              </div>
+            </Card>
+          )}
+
+          {tab === 'roles' && (
+            <Card>
+              <CardHead title="Roles" desc="Vínculos activos con la institución." />
+              <div
+                className="card-body"
+                style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}
+              >
+                <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
+                  {esEstudiante && (
+                    <Badge variant="primary" dot>
+                      Estudiante
+                    </Badge>
+                  )}
+                  {esDocente && (
+                    <Badge variant="primary" dot>
+                      Docente
+                    </Badge>
+                  )}
+                  {!esEstudiante && !esDocente && <Badge variant="muted">Personal</Badge>}
+                </div>
+
+                {tipos.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                    {tipos.map((t, i) => (
+                      <div
+                        key={i}
+                        style={{
+                          display: 'flex',
+                          gap: '0.6rem',
+                          alignItems: 'center',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <Badge variant="muted">{t}</Badge>
+                        {estadosCuenta[i] && <span className="muted">{estadosCuenta[i]}</span>}
+                        {deptos[i] && (
+                          <span className="muted" style={{ fontSize: '0.82rem' }}>
+                            · {deptos[i]}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <span className="muted" style={{ fontSize: '0.82rem' }}>
+                  Los roles se asignan en Control de Estudios y no son editables desde aquí.
+                </span>
+              </div>
+            </Card>
+          )}
+        </fieldset>
+
+        {tab !== 'roles' && !soloLectura && (
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
             <Btn variant="primary" icon="check" onClick={guardar} disabled={guardando || cargando}>
               {guardando ? 'Guardando…' : 'Guardar cambios'}

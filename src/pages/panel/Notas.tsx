@@ -5,10 +5,28 @@ import {
   getSeccionesDocente,
   getEstudiantes,
   guardarNotas,
+  generarReporte,
+  getPermisoPeriodo,
   campo,
   type RegistroSice,
+  type ReporteTipo,
 } from '@/lib/notas'
-import { descargarExcel } from '@/lib/excel'
+import { descargarBase64 } from '@/lib/descargas'
+
+/** Reportes del docente por sección (botones del acta). */
+const REPORTES: Array<{ tipo: ReporteTipo; label: string; icon: string }> = [
+  { tipo: 'acta', label: 'Acta (PDF)', icon: 'fileText' },
+  { tipo: 'nomina_pdf', label: 'Nómina (PDF)', icon: 'fileText' },
+  { tipo: 'nomina_excel', label: 'Nómina (Excel)', icon: 'download' },
+  { tipo: 'cortes', label: 'Cortes eval. (Excel)', icon: 'download' },
+]
+
+/** Una nota válida: 1–20 (1 o 2 dígitos) o las letras A/R. */
+function notaValida(nota: string): boolean {
+  const v = nota.toUpperCase().trim()
+  if (v === 'A' || v === 'R') return true
+  return /^\d{1,2}$/.test(v) && Number(v) >= 1 && Number(v) <= 20
+}
 
 const SEDE_DEFECTO = '1'
 const STEP = 10
@@ -49,6 +67,8 @@ export function Notas() {
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
+  const [puedeCargar, setPuedeCargar] = useState(true) // cierre de periodos
+  const [repCargando, setRepCargando] = useState<ReporteTipo | null>(null)
 
   const paginas = Math.max(1, Math.ceil(total / STEP))
   const selKey = sel ? claveSeccion(sel) : ''
@@ -92,16 +112,27 @@ export function Notas() {
     setFilas([])
     setAviso('')
     setError('')
+    setPuedeCargar(true)
     setCargando(true)
     getEstudiantes({ periodo: per, modulo: mod, seccion: sec, sede: sd })
       .then((rows) => setFilas(rows.map((r) => ({ ...r, _nota: campo(r, 'cod_nota_letra') }))))
       .catch(() => setError('No se pudieron cargar los estudiantes.'))
       .finally(() => setCargando(false))
+    // Cierre de periodos: si el periodo está cerrado, la carga queda deshabilitada.
+    getPermisoPeriodo({ sede: sd, periodotxt: campo(row, 'periodo'), modulo: mod })
+      .then(setPuedeCargar)
+      .catch(() => setPuedeCargar(true))
   }
 
   function setNota(i: number, v: string) {
+    if (!puedeCargar) return
+    let val = v.toUpperCase().trim()
+    if (val !== 'A' && val !== 'R') {
+      val = val.replace(/[^0-9]/g, '').slice(0, 2)
+      if (val !== '' && Number(val) > 20) val = val.slice(0, 1) // evita superar 20
+    }
     const n = [...filas]
-    n[i] = { ...n[i], _nota: v.replace(/[^0-9]/g, '').slice(0, 2) }
+    n[i] = { ...n[i], _nota: val }
     setFilas(n)
   }
 
@@ -115,14 +146,19 @@ export function Notas() {
   async function guardar() {
     setError('')
     setAviso('')
-    // valores = "cod_inscripcion,NN;…" solo de filas editables con nota numérica.
+    if (!puedeCargar) {
+      setError('El período está cerrado: no se admiten cambios de notas.')
+      return
+    }
+    // valores = "cod_inscripcion,NN;…": notas válidas (01–20 o A/R) de filas editables.
     const pares = filas
-      .filter(
-        (f) => !bloqueada(campo(f, 'obs_notas')) && /^\d{1,2}$/.test(f._nota) && Number(f._nota) > 0
-      )
-      .map((f) => `${campo(f, 'cod_inscripcion')},${f._nota.padStart(2, '0')}`)
+      .filter((f) => !bloqueada(campo(f, 'obs_notas')) && notaValida(f._nota))
+      .map((f) => {
+        const nota = f._nota.toUpperCase().trim()
+        return `${campo(f, 'cod_inscripcion')},${/^\d{1,2}$/.test(nota) ? nota.padStart(2, '0') : nota}`
+      })
     if (pares.length === 0) {
-      setError('No hay notas para guardar.')
+      setError('No hay notas válidas para guardar (use 01–20, A o R).')
       return
     }
     setCargando(true)
@@ -146,22 +182,28 @@ export function Notas() {
     }
   }
 
-  async function descargarNomina() {
+  async function descargarReporte(tipo: ReporteTipo) {
+    if (!sel) return
     setError('')
-    if (filas.length === 0) return
-    const rows = filas.map((f, i) => ({
-      Nº: i + 1,
-      Cédula: campo(f, 'cedula_estudiante'),
-      Apellidos: campo(f, 'ape_estudiante'),
-      Nombres: campo(f, 'nom_estudiante'),
-      Correo: campo(f, 'email'),
-      Teléfono: campo(f, 'tel_cel_estudiante'),
-      Nota: f._nota || campo(f, 'cod_nota_letra'),
-    }))
+    setRepCargando(tipo)
     try {
-      await descargarExcel(rows, `nomina-${modulo}-${seccion}.xlsx`, 'Nómina')
+      const r = await generarReporte({
+        tipo,
+        periodo,
+        periodotxt: periodoTxt,
+        modulo,
+        seccion,
+        sede,
+      })
+      if (!r.base64) {
+        setError('No se pudo generar el reporte.')
+        return
+      }
+      descargarBase64(r.base64, r.filename, r.mime)
     } catch {
-      setError('No se pudo generar la nómina en Excel.')
+      setError('No se pudo generar el reporte.')
+    } finally {
+      setRepCargando(null)
     }
   }
 
@@ -314,17 +356,38 @@ export function Notas() {
               : 'Selecciona una sección de la lista para cargar el acta.'
           }
           right={
-            <Btn
-              variant="outline"
-              size="sm"
-              icon="download"
-              onClick={() => void descargarNomina()}
-              disabled={cargando || filas.length === 0}
+            <div
+              style={{
+                display: 'flex',
+                gap: '0.4rem',
+                flexWrap: 'wrap',
+                justifyContent: 'flex-end',
+              }}
             >
-              Descargar nómina (Excel)
-            </Btn>
+              {REPORTES.map((r) => (
+                <Btn
+                  key={r.tipo}
+                  variant="outline"
+                  size="sm"
+                  icon={r.icon}
+                  onClick={() => void descargarReporte(r.tipo)}
+                  disabled={!sel || repCargando !== null}
+                >
+                  {repCargando === r.tipo ? 'Generando…' : r.label}
+                </Btn>
+              ))}
+            </div>
           }
         />
+        {sel && !puedeCargar && (
+          <div className="card-body" style={{ paddingBottom: 0 }}>
+            <div className="info-banner" style={{ color: 'var(--destructive)' }}>
+              <Icon name="info" size={18} />
+              Período cerrado para carga de notas: puedes generar reportes, pero no editar ni
+              guardar calificaciones.
+            </div>
+          </div>
+        )}
         <div className="table-wrap" style={{ border: 'none', borderRadius: 0 }}>
           <table className="tbl">
             <thead>
@@ -372,7 +435,7 @@ export function Notas() {
                           className="grade-input"
                           value={e._nota}
                           maxLength={2}
-                          disabled={ro}
+                          disabled={ro || !puedeCargar}
                           onChange={(ev) => setNota(i, ev.target.value)}
                           style={
                             n > 0 && n < 10
@@ -391,14 +454,14 @@ export function Notas() {
         <div className="card-foot">
           <span className="left">
             <Icon name="info" size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />
-            Las notas menores a 10 se marcan en rojo. Recuerda guardar antes de salir.
+            Notas válidas: 01–20, o las letras A/R. Las menores a 10 se marcan en rojo.
           </span>
           <div className="grow" />
           <Btn
             variant="primary"
             icon="check"
             onClick={guardar}
-            disabled={cargando || filas.length === 0}
+            disabled={cargando || filas.length === 0 || !puedeCargar}
           >
             Guardar notas
           </Btn>

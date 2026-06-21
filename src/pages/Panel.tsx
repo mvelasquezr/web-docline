@@ -38,14 +38,17 @@ function construirNav({
   esTrabajador,
 }: Roles): NavGroup[] {
   const academico: NavItem[] = []
-  // Expediente e Inscripción solo para estudiante con inscripción vigente (no graduado).
-  if (esEstudianteActivo) {
+  // Expediente: estudiante activo (editable) o graduado (solo lectura).
+  if (esEstudianteActivo || esGraduado) {
     academico.push({
       id: 'expediente',
       label: 'Expediente estudiante',
       icon: 'user',
       crumb: 'Expediente',
     })
+  }
+  // Inscripción solo para estudiante con inscripción vigente.
+  if (esEstudianteActivo) {
     academico.push({
       id: 'inscripcion',
       label: 'Inscripción',

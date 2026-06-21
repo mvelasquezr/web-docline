@@ -100,6 +100,38 @@ export async function imprimirNomina(params: {
   return data.pdf_base64 ?? ''
 }
 
+/** Tipos de reporte del docente por sección. */
+export type ReporteTipo = 'acta' | 'nomina_pdf' | 'nomina_excel' | 'cortes'
+
+export interface ReporteSeccion {
+  filename: string
+  mime: string
+  base64: string
+}
+
+/** Genera un reporte del docente por sección (acta/nómina PDF/Excel/cortes). */
+export async function generarReporte(params: {
+  tipo: ReporteTipo
+  periodo: string
+  periodotxt: string
+  modulo: string
+  seccion: string
+  sede: string
+}): Promise<ReporteSeccion> {
+  const { data } = await api.get<ReporteSeccion>('/notas/reporte', { params })
+  return { filename: data.filename ?? 'reporte', mime: data.mime ?? '', base64: data.base64 ?? '' }
+}
+
+/** ¿El periodo de la sección admite carga/modificación de notas (cierre de periodos)? */
+export async function getPermisoPeriodo(params: {
+  sede: string
+  periodotxt: string
+  modulo: string
+}): Promise<boolean> {
+  const { data } = await api.get<{ puede_cargar: boolean }>('/notas/permiso-periodo', { params })
+  return data.puede_cargar ?? false
+}
+
 /** Toma el primer valor presente entre varias claves candidatas. */
 export function campo(r: RegistroSice, ...claves: string[]): string {
   for (const k of claves) {
