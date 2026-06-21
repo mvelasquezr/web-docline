@@ -128,11 +128,17 @@ export function Foto({ onNav }: { onNav: (id: string) => void }) {
               )}
               <ul className="foto-tips">
                 <li>
-                  <Icon name="check" size={14} /> Rostro centrado, fondo claro y buena iluminación.
+                  <Icon name="check" size={14} /> Rostro centrado, fondo blanco y buena iluminación.
                 </li>
                 <li>
                   <Icon name="check" size={14} /> Sin lentes oscuros ni accesorios que cubran el
                   rostro.
+                </li>
+                <li>
+                  <Icon name="check" size={14} /> Usar vestimenta adecuada y sin escotes.
+                </li>
+                <li>
+                  <Icon name="check" size={14} /> Caballeros sin zarcillos.
                 </li>
                 <li>
                   <Icon name="check" size={14} /> Formato vertical tipo carnet.
