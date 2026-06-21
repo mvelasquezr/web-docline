@@ -31,16 +31,23 @@ export function Inicio({
   const [generando, setGenerando] = useState(false)
   const [error, setError] = useState('')
   const [foto, setFoto] = useState<string | null>(null)
+  const [fotoLista, setFotoLista] = useState(false) // ¿ya resolvimos si hay foto?
 
   useEffect(() => {
     let vivo = true
     void getFotoDataUrl().then((url) => {
-      if (vivo) setFoto(url)
+      if (vivo) {
+        setFoto(url)
+        setFotoLista(true)
+      }
     })
     return () => {
       vivo = false
     }
   }, [])
+
+  // Sin foto no se puede generar el carnet (un carnet sin foto no es válido).
+  const sinFoto = fotoLista && !foto
 
   const nombre = `${cuenta?.nombres ?? ''} ${cuenta?.apellidos ?? ''}`.trim()
   const primerNombre = (cuenta?.nombres ?? '').split(' ')[0] || 'usuario'
@@ -65,6 +72,10 @@ export function Inicio({
 
   async function generarCarnet() {
     setError('')
+    if (!foto) {
+      setError('Debes subir tu foto antes de generar el carnet.')
+      return
+    }
     setGenerando(true)
     try {
       const { data } = await api.post<CarnetResponse>('/constancias/carnet', {})
@@ -108,7 +119,12 @@ export function Inicio({
             title="Datos"
             desc="Tu identidad registrada en el sistema."
             right={
-              <Btn variant="primary" icon="idCard" onClick={generarCarnet} disabled={generando}>
+              <Btn
+                variant="primary"
+                icon="idCard"
+                onClick={generarCarnet}
+                disabled={generando || !foto}
+              >
                 {generando ? 'Generando…' : 'Generar carnet'}
               </Btn>
             }
@@ -165,6 +181,19 @@ export function Inicio({
             >
               <Icon name="image" size={15} /> Cambiar foto
             </button>
+
+            {sinFoto && (
+              <span
+                style={{
+                  fontSize: '0.78rem',
+                  color: 'var(--destructive)',
+                  textAlign: 'center',
+                  maxWidth: 220,
+                }}
+              >
+                Sube tu foto para poder generar el carnet.
+              </span>
+            )}
 
             <div
               style={{
