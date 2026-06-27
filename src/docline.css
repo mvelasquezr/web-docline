@@ -502,6 +502,9 @@ button {
 .card-foot .grow {
   flex: 1;
 }
+.card-head-right {
+  flex-shrink: 0;
+}
 
 /* ============================================================
    BUTTONS
@@ -830,7 +833,7 @@ button {
 .table-wrap {
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  overflow: hidden;
+  overflow-x: auto;
   background: var(--card);
 }
 table.tbl {
@@ -1237,6 +1240,11 @@ table.tbl tbody tr:hover {
   opacity: 0.5;
 }
 
+/* Botón hamburger: oculto en desktop */
+.hamburger {
+  display: none;
+}
+
 /* responsive */
 @media (max-width: 880px) {
   .app {
@@ -1244,6 +1252,25 @@ table.tbl tbody tr:hover {
   }
   .sidebar {
     display: none;
+  }
+  .sidebar.sidebar--open {
+    display: flex;
+    position: fixed;
+    top: 0;
+    left: 0;
+    height: 100vh;
+    z-index: 200;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.18);
+  }
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.35);
+    z-index: 199;
+  }
+  .hamburger {
+    display: flex !important;
   }
   .form-grid {
     grid-template-columns: 1fr;
@@ -1259,6 +1286,28 @@ table.tbl tbody tr:hover {
   }
   .content {
     padding: 1.2rem 1.1rem 3rem;
+  }
+  /* Card-head: título + botones se apilan en móvil */
+  .card-head {
+    flex-wrap: wrap;
+  }
+  .card-head-right {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    justify-content: flex-start;
+  }
+  /* Card-foot: texto y botón se apilan cuando el texto es largo */
+  .card-foot {
+    flex-wrap: wrap;
+    row-gap: 0.5rem;
+  }
+  .card-foot .grow {
+    display: none;
+  }
+  .card-foot .left {
+    flex-basis: 100%;
   }
 }
 

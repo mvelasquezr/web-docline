@@ -30,7 +30,7 @@ export function CardHead({
         <h3>{title}</h3>
         {desc && <p>{desc}</p>}
       </div>
-      {right}
+      {right && <div className="card-head-right">{right}</div>}
     </div>
   )
 }

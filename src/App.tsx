@@ -6,6 +6,7 @@ import { Registro } from '@/pages/Registro'
 import { Recuperar } from '@/pages/Recuperar'
 import { Verificar } from '@/pages/Verificar'
 import { Panel } from '@/pages/Panel'
+import { CarnetPublico } from '@/pages/CarnetPublico'
 import { NotFound } from '@/pages/NotFound'
 
 export default function App() {
@@ -59,6 +60,7 @@ export default function App() {
           </ProtectedRoute>
         }
       />
+      <Route path="/c/:customcode" element={<CarnetPublico />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   )

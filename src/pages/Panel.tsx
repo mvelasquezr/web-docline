@@ -98,6 +98,7 @@ export function Panel() {
   const navigate = useNavigate()
   const [active, setActive] = useState('inicio')
   const [dark, setDark] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
 
   // La cuenta del directorio viene plana (es_docente/es_estudiante/… al tope).
   const esEstudianteActivo = cuenta?.es_estudiante ?? false
@@ -123,7 +124,8 @@ export function Panel() {
 
   return (
     <div className={'app' + (dark ? ' dark' : '')}>
-      <aside className="sidebar">
+      {sidebarOpen && <div className="sidebar-backdrop" onClick={() => setSidebarOpen(false)} />}
+      <aside className={'sidebar' + (sidebarOpen ? ' sidebar--open' : '')}>
         <div className="brand">
           <div
             style={{
@@ -152,7 +154,10 @@ export function Panel() {
                 <button
                   key={it.id}
                   className={'nav-item' + (active === it.id ? ' active' : '')}
-                  onClick={() => setActive(it.id)}
+                  onClick={() => {
+                    setActive(it.id)
+                    setSidebarOpen(false)
+                  }}
                 >
                   <Icon name={it.icon} size={17} />
                   {it.label}
@@ -190,6 +195,13 @@ export function Panel() {
 
       <main className="main">
         <header className="topbar">
+          <button
+            className="icon-btn hamburger"
+            title="Menú"
+            onClick={() => setSidebarOpen((v) => !v)}
+          >
+            <Icon name={sidebarOpen ? 'x' : 'menu'} size={20} />
+          </button>
           <div className="crumb">
             <span>DocLine</span>
             <Icon name="chevronRight" size={14} className="sep" />
