@@ -1,9 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import type { AxiosAdapter } from 'axios'
 import { AuthProvider } from '@/lib/auth'
-import { api, tokenStore } from '@/lib/api'
+import { api } from '@/lib/api'
 import { ProtectedRoute } from './ProtectedRoute'
 
 const adaptadorOriginal = api.defaults.adapter
@@ -28,23 +28,19 @@ function renderConRutas() {
   )
 }
 
-beforeEach(() => {
-  localStorage.clear()
-})
-
 afterEach(() => {
   api.defaults.adapter = adaptadorOriginal
 })
 
 describe('ProtectedRoute', () => {
   it('redirige a "/" cuando no hay sesión', async () => {
+    // Sin cookie válida, /auth/me devuelve 401 → sin sesión.
     renderConRutas()
     expect(await screen.findByText('pantalla de login')).toBeInTheDocument()
   })
 
   it('renderiza el contenido cuando hay sesión válida', async () => {
-    tokenStore.set('token-valido')
-    // /auth/me responde con la cuenta
+    // /auth/me responde con la cuenta (cookie enviada automáticamente).
     api.defaults.adapter = ((config) =>
       Promise.resolve({
         data: { data: { id: 1, email: 'u@uptos.edu.ve', estado: 1 } },

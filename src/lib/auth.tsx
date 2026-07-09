@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { ACCESS_KEY, api, authEvents, tokenStore } from './api'
+import { api, authEvents } from './api'
 import type { ApiData, CuentaDTO, LoginResponse } from './types'
 
 interface AuthState {
@@ -17,10 +17,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [cargando, setCargando] = useState(true)
 
   async function refrescarCuenta() {
-    if (!tokenStore.access) {
-      setCuenta(null)
-      return
-    }
     try {
       const { data } = await api.get<ApiData<CuentaDTO>>('/auth/me')
       setCuenta(data.data)
@@ -32,10 +28,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let activo = true
 
-    // Carga inicial sin setState síncrono en el cuerpo del efecto: si no hay
-    // token, `cuenta` ya es null por defecto; el resto ocurre en callbacks async.
+    // Carga inicial: verifica la sesión consultando /auth/me.
+    // La cookie HttpOnly se envía automáticamente; 200 → autenticado, 401 → sin sesión.
     const cargarSesion = async () => {
-      if (!tokenStore.access) return
       try {
         const { data } = await api.get<ApiData<CuentaDTO>>('/auth/me')
         if (activo) setCuenta(data.data)
@@ -48,23 +43,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const onLogout = () => setCuenta(null)
     authEvents.addEventListener('logout', onLogout)
 
-    // Sincroniza el cierre de sesión entre pestañas: el evento `storage` solo
-    // se dispara en las otras pestañas cuando una elimina el token de acceso.
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === ACCESS_KEY && !e.newValue) setCuenta(null)
-    }
-    window.addEventListener('storage', onStorage)
-
     return () => {
       activo = false
       authEvents.removeEventListener('logout', onLogout)
-      window.removeEventListener('storage', onStorage)
     }
   }, [])
 
   async function login(email: string, password: string) {
     const { data } = await api.post<LoginResponse>('/auth/login', { email, password })
-    tokenStore.set(data.access_token, data.refresh_token)
+    // Las cookies de acceso y refresco las establece el servidor en la respuesta.
     // El login devuelve `directorio`; se usa de inmediato y /auth/me lo confirma.
     if (data.directorio) {
       setCuenta(data.directorio)
@@ -79,7 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignora */
     }
-    tokenStore.clear()
+    // El servidor invalida la cookie; solo limpiamos el estado local.
     setCuenta(null)
   }
 

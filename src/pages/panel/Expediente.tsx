@@ -3,7 +3,6 @@ import {
   Card,
   CardHead,
   Btn,
-  Badge,
   Field,
   Input,
   Plain,
@@ -31,7 +30,28 @@ import {
 } from '@/lib/catalogos'
 import { mensajeDeError } from '@/lib/parseError'
 
-type Tab = 'datos' | 'ubicacion' | 'laborales' | 'academica' | 'contacto' | 'roles'
+type Tab = 'datos' | 'ubicacion' | 'laborales' | 'academica' | 'contacto' | 'acceso'
+
+const TIPOS_INTERNET = ['Fijo ABA', 'Satelital', 'Fibra Óptica', 'Datos Móviles']
+const TIPOS_DISPOSITIVO = [
+  'Teléfono Inteligente',
+  'Computadora Portátil',
+  'Canaima',
+  'Tablet',
+  'Computadora de Escritorio',
+]
+const parseCsv = (v: string) =>
+  v
+    ? v
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : []
+const toggleCsv = (csv: string, op: string) => {
+  const arr = parseCsv(csv)
+  const next = arr.includes(op) ? arr.filter((x) => x !== op) : [...arr, op]
+  return next.join(', ')
+}
 
 // SICE almacena estos campos como 'S' / 'N' (un carácter), no 'SI'/'NO'.
 const SI_NO = [
@@ -190,12 +210,8 @@ export function Expediente() {
   }
 
   const esEstudiante = cuenta?.es_estudiante ?? false
-  const esDocente = cuenta?.es_docente ?? false
   // Egresado sin inscripción vigente: puede ver el expediente pero no modificarlo.
   const soloLectura = (cuenta?.es_graduado ?? false) && !esEstudiante
-  const tipos = cuenta?.type_str ?? []
-  const estadosCuenta = cuenta?.status_str ?? []
-  const deptos = cuenta?.adicional ?? []
   const ac = form.academicos
 
   return (
@@ -240,7 +256,7 @@ export function Expediente() {
             { id: 'laborales', label: 'Datos laborales' },
             { id: 'academica', label: 'Acreditación académica' },
             { id: 'contacto', label: 'Contacto' },
-            { id: 'roles', label: 'Roles' },
+            { id: 'acceso', label: 'Acceso tecnológico' },
           ]}
           active={tab}
           onChange={(id) => setTab(id as Tab)}
@@ -447,10 +463,7 @@ export function Expediente() {
 
           {tab === 'laborales' && (
             <Card>
-              <CardHead
-                title="Datos laborales"
-                desc="Situación laboral y acceso tecnológico del estudiante."
-              />
+              <CardHead title="Datos laborales" desc="Situación laboral del estudiante." />
               <div className="card-body" style={{ display: 'flex', flexDirection: 'column' }}>
                 <div className="form-grid">
                   <Field label="¿Trabajador de la educación?">
@@ -514,46 +527,6 @@ export function Expediente() {
                     </div>
                   </>
                 )}
-
-                <hr className="divider" />
-                <SectionTitle icon="settings">Acceso tecnológico</SectionTitle>
-                <div className="form-grid">
-                  <Field label="¿Disposición multimodal?">
-                    <Select
-                      value={form.multimodal}
-                      onChange={(e) => set('multimodal')(e.target.value)}
-                    >
-                      <SelectOptions options={SI_NO} />
-                    </Select>
-                  </Field>
-                  <Field label="¿Acceso a internet?">
-                    <Select value={form.internet} onChange={(e) => set('internet')(e.target.value)}>
-                      <SelectOptions options={SI_NO} />
-                    </Select>
-                  </Field>
-                  <Field label="Tipos de internet" span2>
-                    <Input
-                      value={form.internet_tipos}
-                      onChange={(e) => set('internet_tipos')(e.target.value)}
-                      placeholder="ABA, Móvil, Wifi…"
-                    />
-                  </Field>
-                  <Field label="¿Dispone de dispositivo?">
-                    <Select
-                      value={form.dispositivo}
-                      onChange={(e) => set('dispositivo')(e.target.value)}
-                    >
-                      <SelectOptions options={SI_NO} />
-                    </Select>
-                  </Field>
-                  <Field label="Tipos de dispositivo">
-                    <Input
-                      value={form.dispositivo_tipos}
-                      onChange={(e) => set('dispositivo_tipos')(e.target.value)}
-                      placeholder="Laptop, Teléfono…"
-                    />
-                  </Field>
-                </div>
               </div>
             </Card>
           )}
@@ -663,60 +636,133 @@ export function Expediente() {
             </Card>
           )}
 
-          {tab === 'roles' && (
+          {tab === 'acceso' && (
             <Card>
-              <CardHead title="Roles" desc="Vínculos activos con la institución." />
+              <CardHead
+                title="Acceso tecnológico"
+                desc="Conectividad y dispositivos del estudiante."
+              />
               <div
                 className="card-body"
-                style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}
+                style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem' }}
               >
-                <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-                  {esEstudiante && (
-                    <Badge variant="primary" dot>
-                      Estudiante
-                    </Badge>
-                  )}
-                  {esDocente && (
-                    <Badge variant="primary" dot>
-                      Docente
-                    </Badge>
-                  )}
-                  {!esEstudiante && !esDocente && <Badge variant="muted">Personal</Badge>}
+                <div className="form-grid">
+                  <Field label="¿Disposición multimodal?">
+                    <Select
+                      value={form.multimodal}
+                      onChange={(e) => set('multimodal')(e.target.value)}
+                    >
+                      <SelectOptions options={SI_NO} />
+                    </Select>
+                  </Field>
                 </div>
 
-                {tipos.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                    {tipos.map((t, i) => (
-                      <div
-                        key={i}
-                        style={{
-                          display: 'flex',
-                          gap: '0.6rem',
-                          alignItems: 'center',
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <Badge variant="muted">{t}</Badge>
-                        {estadosCuenta[i] && <span className="muted">{estadosCuenta[i]}</span>}
-                        {deptos[i] && (
-                          <span className="muted" style={{ fontSize: '0.82rem' }}>
-                            · {deptos[i]}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                <div className="form-grid">
+                  <Field label="¿Acceso a internet?">
+                    <Select value={form.internet} onChange={(e) => set('internet')(e.target.value)}>
+                      <SelectOptions options={SI_NO} />
+                    </Select>
+                  </Field>
+                </div>
+
+                {form.internet === 'S' && (
+                  <Field label="Tipo(s) de internet" span2>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '0.5rem',
+                        paddingTop: '0.25rem',
+                      }}
+                    >
+                      {TIPOS_INTERNET.map((op) => {
+                        const checked = parseCsv(form.internet_tipos).includes(op)
+                        return (
+                          <label
+                            key={op}
+                            className="radio"
+                            style={{
+                              border: `1px solid ${checked ? 'var(--primary)' : 'var(--border)'}`,
+                              borderRadius: 'var(--radius)',
+                              padding: '0.35rem 0.75rem',
+                              background: checked
+                                ? 'color-mix(in srgb, var(--primary) 10%, transparent)'
+                                : 'var(--card)',
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              className="cbx"
+                              checked={checked}
+                              onChange={() =>
+                                set('internet_tipos')(toggleCsv(form.internet_tipos, op))
+                              }
+                            />
+                            {op}
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </Field>
                 )}
 
-                <span className="muted" style={{ fontSize: '0.82rem' }}>
-                  Los roles se asignan en Control de Estudios y no son editables desde aquí.
-                </span>
+                <div className="form-grid">
+                  <Field label="¿Posee dispositivo tecnológico?">
+                    <Select
+                      value={form.dispositivo}
+                      onChange={(e) => set('dispositivo')(e.target.value)}
+                    >
+                      <SelectOptions options={SI_NO} />
+                    </Select>
+                  </Field>
+                </div>
+
+                {form.dispositivo === 'S' && (
+                  <Field label="Dispositivo(s)" span2>
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '0.5rem',
+                        paddingTop: '0.25rem',
+                      }}
+                    >
+                      {TIPOS_DISPOSITIVO.map((op) => {
+                        const checked = parseCsv(form.dispositivo_tipos).includes(op)
+                        return (
+                          <label
+                            key={op}
+                            className="radio"
+                            style={{
+                              border: `1px solid ${checked ? 'var(--primary)' : 'var(--border)'}`,
+                              borderRadius: 'var(--radius)',
+                              padding: '0.35rem 0.75rem',
+                              background: checked
+                                ? 'color-mix(in srgb, var(--primary) 10%, transparent)'
+                                : 'var(--card)',
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              className="cbx"
+                              checked={checked}
+                              onChange={() =>
+                                set('dispositivo_tipos')(toggleCsv(form.dispositivo_tipos, op))
+                              }
+                            />
+                            {op}
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </Field>
+                )}
               </div>
             </Card>
           )}
         </fieldset>
 
-        {tab !== 'roles' && !soloLectura && (
+        {!soloLectura && (
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
             <Btn variant="primary" icon="check" onClick={guardar} disabled={guardando || cargando}>
               {guardando ? 'Guardando…' : 'Guardar cambios'}

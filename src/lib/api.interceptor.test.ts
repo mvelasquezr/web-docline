@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
-import { api, tokenStore, authEvents } from './api'
+import { api, authEvents } from './api'
 
 const adaptadorOriginal = api.defaults.adapter
 
@@ -13,37 +13,30 @@ function ok(config: InternalAxiosRequestConfig, data: unknown) {
   return { data, status: 200, statusText: 'OK', headers: {}, config }
 }
 
-beforeEach(() => {
-  localStorage.clear()
-  tokenStore.set('viejo-access', 'refresh-token')
-})
-
 afterEach(() => {
   api.defaults.adapter = adaptadorOriginal
   vi.restoreAllMocks()
 })
 
 describe('interceptor de respuesta 401', () => {
-  it('en 401 refresca el token y reintenta con el nuevo Bearer', async () => {
+  it('en 401 refresca la cookie y reintenta la petición original', async () => {
     let llamadas = 0
     api.defaults.adapter = ((config: InternalAxiosRequestConfig) => {
       llamadas++
       if (llamadas === 1) return Promise.reject(error401(config))
-      return Promise.resolve(ok(config, { echoAuth: config.headers.Authorization }))
+      return Promise.resolve(ok(config, { ok: true }))
     }) as typeof api.defaults.adapter
 
-    vi.spyOn(axios, 'post').mockResolvedValue({
-      data: { access_token: 'nuevo-access', refresh_token: 'nueva-refresh' },
-    })
+    // El refresh no devuelve tokens; el servidor renueva la cookie.
+    vi.spyOn(axios, 'post').mockResolvedValue({ data: {} })
 
     const res = await api.get('/constancias')
 
     expect(llamadas).toBe(2) // petición original + reintento
-    expect(res.data.echoAuth).toBe('Bearer nuevo-access')
-    expect(tokenStore.access).toBe('nuevo-access')
+    expect(res.data.ok).toBe(true)
   })
 
-  it('si el refresh falla, limpia tokens y emite el evento de logout', async () => {
+  it('si el refresh falla, emite el evento de logout', async () => {
     api.defaults.adapter = ((config: InternalAxiosRequestConfig) =>
       Promise.reject(error401(config))) as typeof api.defaults.adapter
 
@@ -57,7 +50,6 @@ describe('interceptor de respuesta 401', () => {
 
     await expect(api.get('/constancias')).rejects.toBeInstanceOf(Error)
 
-    expect(tokenStore.access).toBeNull()
     expect(logout).toBe(true)
     authEvents.removeEventListener('logout', onLogout)
   })
