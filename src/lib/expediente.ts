@@ -32,6 +32,7 @@ export interface OtrosDatos {
   lugar_institucion?: string
   cod_tipo_institucion?: string | number
   cargo?: string
+  tipo_cargo?: string
   cod_especialidad?: string | number
   titulo_pregrado?: string
   institucion_pregrado?: string
@@ -103,6 +104,7 @@ export interface ExpedienteForm {
   lugar_trabajo: string
   cod_tipo_institucion: string
   cargo: string
+  tipo_cargo: string
   cod_especialidad: string
   multimodal: string
   internet: string
@@ -166,6 +168,7 @@ export const EXPEDIENTE_VACIO: ExpedienteForm = {
   lugar_trabajo: '',
   cod_tipo_institucion: '',
   cargo: '',
+  tipo_cargo: '',
   cod_especialidad: '',
   multimodal: '',
   internet: '',
@@ -255,6 +258,7 @@ export async function getExpediente(): Promise<ExpedienteForm> {
     lugar_trabajo: str(otros.lugar_institucion),
     cod_tipo_institucion: str(otros.cod_tipo_institucion),
     cargo: str(otros.cargo),
+    tipo_cargo: str(otros.tipo_cargo),
     cod_especialidad: str(otros.cod_especialidad),
     multimodal: str(otros.multimodal),
     internet: str(otros.internet),
@@ -328,6 +332,7 @@ export async function guardarExpediente(form: ExpedienteForm): Promise<boolean> 
     lugar_institucion: form.lugar_trabajo,
     cod_tipo_institucion: form.cod_tipo_institucion,
     cargo: form.cargo,
+    tipo_cargo: form.tipo_cargo,
     cod_especialidad: form.cod_especialidad,
     multimodal: form.multimodal,
     internet: form.internet,

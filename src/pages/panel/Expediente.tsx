@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  Badge,
   Card,
   CardHead,
   Btn,
@@ -32,6 +33,31 @@ import { mensajeDeError } from '@/lib/parseError'
 
 type Tab = 'datos' | 'ubicacion' | 'laborales' | 'academica' | 'contacto' | 'acceso'
 
+const PREFIJOS_TELEFONO = ['0412', '0414', '0416', '0422', '0424', '0426']
+
+/** Teléfono venezolano: código de operadora (4 dígitos) + número (7 dígitos), compuestos en un único string. */
+function CampoTelefono({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const prefijo = PREFIJOS_TELEFONO.includes(value.slice(0, 4)) ? value.slice(0, 4) : ''
+  const numero = prefijo ? value.slice(4) : value.replace(/\D/g, '').slice(0, 7)
+  const actualizar = (nuevoPrefijo: string, nuevoNumero: string) =>
+    onChange(nuevoPrefijo + nuevoNumero)
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '7.5rem 1fr', gap: '0.5rem' }}>
+      <Select value={prefijo} onChange={(e) => actualizar(e.target.value, numero)}>
+        <SelectOptions options={[{ value: '', label: 'Código' }, ...PREFIJOS_TELEFONO]} />
+      </Select>
+      <Input
+        inputMode="numeric"
+        maxLength={7}
+        placeholder="7 dígitos"
+        value={numero}
+        onChange={(e) => actualizar(prefijo, e.target.value.replace(/\D/g, '').slice(0, 7))}
+      />
+    </div>
+  )
+}
+
 const TIPOS_INTERNET = ['Fijo ABA', 'Satelital', 'Fibra Óptica', 'Datos Móviles']
 const TIPOS_DISPOSITIVO = [
   'Teléfono Inteligente',
@@ -60,6 +86,7 @@ const SI_NO = [
   { value: 'N', label: 'No' },
 ]
 const CARGOS = ['Obrero', 'Administrativo', 'Docente']
+const TIPOS_CARGO = ['Fijo', 'Contratado', 'Jubilado']
 
 /** Antepone una opción placeholder a un catálogo cargado. */
 const conPlaceholder = (opts: Opcion[]): Opcion[] => [
@@ -102,12 +129,8 @@ export function Expediente() {
   const [estados, setEstados] = useState<Opcion[]>([])
 
   // Ubicaciones encadenadas (municipios/parroquias dependen del padre seleccionado).
-  const [munNac, setMunNac] = useState<Opcion[]>([])
-  const [parNac, setParNac] = useState<Opcion[]>([])
   const [munHab, setMunHab] = useState<Opcion[]>([])
   const [parHab, setParHab] = useState<Opcion[]>([])
-  const [munOpc, setMunOpc] = useState<Opcion[]>([])
-  const [parOpc, setParOpc] = useState<Opcion[]>([])
 
   // Carga inicial: expediente + catálogos base.
   useEffect(() => {
@@ -143,22 +166,6 @@ export function Expediente() {
   // nunca síncrono dentro del efecto: respeta react-hooks/set-state-in-effect).
   useEffect(() => {
     let vivo = true
-    void cargarHijas('municipio', form.pais_est).then((d) => vivo && setMunNac(d))
-    return () => {
-      vivo = false
-    }
-  }, [form.pais_est])
-
-  useEffect(() => {
-    let vivo = true
-    void cargarParroquias(form.pais_est, form.est_mun).then((d) => vivo && setParNac(d))
-    return () => {
-      vivo = false
-    }
-  }, [form.pais_est, form.est_mun])
-
-  useEffect(() => {
-    let vivo = true
     void cargarHijas('municipio', form.est_hab).then((d) => vivo && setMunHab(d))
     return () => {
       vivo = false
@@ -172,22 +179,6 @@ export function Expediente() {
       vivo = false
     }
   }, [form.est_hab, form.mun_hab])
-
-  useEffect(() => {
-    let vivo = true
-    void cargarHijas('municipio', form.est_op).then((d) => vivo && setMunOpc(d))
-    return () => {
-      vivo = false
-    }
-  }, [form.est_op])
-
-  useEffect(() => {
-    let vivo = true
-    void cargarParroquias(form.est_op, form.mun_op).then((d) => vivo && setParOpc(d))
-    return () => {
-      vivo = false
-    }
-  }, [form.est_op, form.mun_op])
 
   const set = (k: keyof ExpedienteForm) => (v: string) => {
     setForm((f) => ({ ...f, [k]: v }))
@@ -285,17 +276,11 @@ export function Expediente() {
                   <Field label="Cédula de identidad">
                     <Input value={cuenta?.cedula ?? ''} readOnly />
                   </Field>
-                  <Field label="Sexo">
-                    <Select value={form.sexo} onChange={(e) => set('sexo')(e.target.value)}>
-                      <SelectOptions options={['', 'MASCULINO', 'FEMENINO']} />
-                    </Select>
+                  <Field label="Género" hint="Solo lectura.">
+                    <Plain value={form.sexo || '—'} />
                   </Field>
-                  <Field label="Fecha de nacimiento">
-                    <Input
-                      value={form.fecha_otro}
-                      onChange={(e) => set('fecha_otro')(e.target.value)}
-                      placeholder="dd/mm/aaaa"
-                    />
+                  <Field label="Fecha de nacimiento" hint="Solo lectura.">
+                    <Plain value={form.fecha_otro || '—'} />
                   </Field>
                   <Field label="Estado civil">
                     <Select
@@ -305,28 +290,28 @@ export function Expediente() {
                       <SelectOptions options={estadosCiviles} />
                     </Select>
                   </Field>
-                  <Field label="Teléfono celular">
-                    <Input value={form.tlfcel} onChange={(e) => set('tlfcel')(e.target.value)} />
-                  </Field>
-                  <Field label="Teléfono de residencia">
-                    <Input value={form.tlf} onChange={(e) => set('tlf')(e.target.value)} />
-                  </Field>
-                  <Field label="Otro teléfono">
-                    <Input value={form.tlfop} onChange={(e) => set('tlfop')(e.target.value)} />
+                  <Field label="Teléfono">
+                    <CampoTelefono value={form.tlfcel} onChange={set('tlfcel')} />
                   </Field>
                   <Field label="Correo electrónico">
-                    <Input
-                      type="email"
-                      value={form.email}
-                      onChange={(e) => set('email')(e.target.value)}
-                    />
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <Input
+                        style={{ flex: 1 }}
+                        value={form.email.includes('@') ? form.email.split('@')[0] : form.email}
+                        onChange={(e) => {
+                          const limpio = e.target.value.replace(/@/g, '')
+                          set('email')(limpio ? `${limpio}@gmail.com` : '')
+                        }}
+                      />
+                      <Badge variant="muted">@gmail</Badge>
+                    </div>
                   </Field>
-                  <Field label="Etnia">
+                  <Field label="¿Pertenece a un Pueblo Indígena?">
                     <Select value={form.etnia} onChange={(e) => set('etnia')(e.target.value)}>
                       <SelectOptions options={etnias} />
                     </Select>
                   </Field>
-                  <Field label="Discapacidad">
+                  <Field label="¿Tiene alguna discapacidad o neurodivergencia?">
                     <Select
                       value={form.discapacidad}
                       onChange={(e) => set('discapacidad')(e.target.value)}
@@ -350,9 +335,6 @@ export function Expediente() {
                       />
                     </Field>
                   )}
-                  <Field label="Plantel de procedencia" span2>
-                    <Input value={form.liceo} onChange={(e) => set('liceo')(e.target.value)} />
-                  </Field>
                 </div>
               </div>
             </Card>
@@ -360,50 +342,8 @@ export function Expediente() {
 
           {tab === 'ubicacion' && (
             <Card>
-              <CardHead
-                title="Ubicación"
-                desc="Direcciones de nacimiento, habitación y opcional."
-              />
+              <CardHead title="Ubicación" desc="Dirección de habitación del estudiante." />
               <div className="card-body" style={{ display: 'flex', flexDirection: 'column' }}>
-                <Field label="Nacionalidad">
-                  <Select
-                    value={form.nacionalidad}
-                    onChange={(e) => set('nacionalidad')(e.target.value)}
-                  >
-                    <SelectOptions options={['', 'VENEZOLANO', 'EXTRANJERO']} />
-                  </Select>
-                </Field>
-
-                <hr className="divider" />
-                <SectionTitle icon="mapPin">Lugar de nacimiento</SectionTitle>
-                <div className="form-grid">
-                  <Field label="Estado">
-                    <Select value={form.pais_est} onChange={(e) => set('pais_est')(e.target.value)}>
-                      <SelectOptions options={estados} />
-                    </Select>
-                  </Field>
-                  <Field label="Municipio">
-                    <Select value={form.est_mun} onChange={(e) => set('est_mun')(e.target.value)}>
-                      <SelectOptions options={conPlaceholder(munNac)} />
-                    </Select>
-                  </Field>
-                  <Field label="Parroquia">
-                    <Select
-                      value={form.ciudad_parro}
-                      onChange={(e) => set('ciudad_parro')(e.target.value)}
-                    >
-                      <SelectOptions options={conPlaceholder(parNac)} />
-                    </Select>
-                  </Field>
-                  <Field label="Dirección" span2>
-                    <Input
-                      value={form.txdir_nac}
-                      onChange={(e) => set('txdir_nac')(e.target.value)}
-                    />
-                  </Field>
-                </div>
-
-                <hr className="divider" />
                 <SectionTitle icon="mapPin">Dirección de habitación</SectionTitle>
                 <div className="form-grid">
                   <Field label="Estado">
@@ -424,36 +364,10 @@ export function Expediente() {
                       <SelectOptions options={conPlaceholder(parHab)} />
                     </Select>
                   </Field>
-                  <Field label="Dirección" span2>
+                  <Field label="Dirección Exacta (Calle, Avenida, Casa)" span2>
                     <Input
                       value={form.txdir_hab}
                       onChange={(e) => set('txdir_hab')(e.target.value)}
-                    />
-                  </Field>
-                </div>
-
-                <hr className="divider" />
-                <SectionTitle icon="mapPin">Dirección opcional</SectionTitle>
-                <div className="form-grid">
-                  <Field label="Estado">
-                    <Select value={form.est_op} onChange={(e) => set('est_op')(e.target.value)}>
-                      <SelectOptions options={estados} />
-                    </Select>
-                  </Field>
-                  <Field label="Municipio">
-                    <Select value={form.mun_op} onChange={(e) => set('mun_op')(e.target.value)}>
-                      <SelectOptions options={conPlaceholder(munOpc)} />
-                    </Select>
-                  </Field>
-                  <Field label="Parroquia">
-                    <Select value={form.parro_op} onChange={(e) => set('parro_op')(e.target.value)}>
-                      <SelectOptions options={conPlaceholder(parOpc)} />
-                    </Select>
-                  </Field>
-                  <Field label="Dirección" span2>
-                    <Input
-                      value={form.txdir_op}
-                      onChange={(e) => set('txdir_op')(e.target.value)}
                     />
                   </Field>
                 </div>
@@ -498,6 +412,14 @@ export function Expediente() {
                       <Field label="Cargo">
                         <Select value={form.cargo} onChange={(e) => set('cargo')(e.target.value)}>
                           <SelectOptions options={['', ...CARGOS]} />
+                        </Select>
+                      </Field>
+                      <Field label="Tipo de cargo">
+                        <Select
+                          value={form.tipo_cargo}
+                          onChange={(e) => set('tipo_cargo')(e.target.value)}
+                        >
+                          <SelectOptions options={['', ...TIPOS_CARGO]} />
                         </Select>
                       </Field>
                       {form.cargo === 'Docente' && (
@@ -626,9 +548,9 @@ export function Expediente() {
                     />
                   </Field>
                   <Field label="Teléfono del contacto">
-                    <Input
+                    <CampoTelefono
                       value={form.contacto_emergencia_tlf}
-                      onChange={(e) => set('contacto_emergencia_tlf')(e.target.value)}
+                      onChange={set('contacto_emergencia_tlf')}
                     />
                   </Field>
                 </div>
