@@ -13,6 +13,15 @@ type Paso = 'buscar' | 'datos' | 'frase' | 'verificar' | 'confirmar' | 'listo'
 /** Posiciones (1-based) de la frase de 12 que el usuario reescribe para confirmar. */
 const POS_CONFIRMAR = [3, 7, 11]
 
+/** Refleja App\Rules\PasswordPolicy del backend: no editar una sin la otra. */
+const REGLAS_PASSWORD: { label: string; test: (v: string) => boolean }[] = [
+  { label: 'Mínimo 8 caracteres', test: (v) => v.length >= 8 },
+  { label: 'Una letra mayúscula', test: (v) => /[A-Z]/.test(v) },
+  { label: 'Una letra minúscula', test: (v) => /[a-z]/.test(v) },
+  { label: 'Un número', test: (v) => /[0-9]/.test(v) },
+  { label: 'Un carácter especial', test: (v) => /[^A-Za-z0-9]/.test(v) },
+]
+
 export function Registro() {
   const navigate = useNavigate()
   const [paso, setPaso] = useState<Paso>('buscar')
@@ -32,9 +41,11 @@ export function Registro() {
   const [frase, setFrase] = useState<string[]>([])
   const [confirmToken, setConfirmToken] = useState<string | null>(null)
   const [reescritura, setReescritura] = useState<Record<number, string>>({})
+  const [fraseCopiada, setFraseCopiada] = useState(false)
 
   const correoOk = /.+@.+\..+/.test(correo) && correo === correoC
-  const pwOk = pw.length >= 8 && pw === pwC
+  const pwCumpleReglas = REGLAS_PASSWORD.every((r) => r.test(pw))
+  const pwOk = pwCumpleReglas && pw === pwC
   const datosOk = correoOk && pwOk
   const reescrituraOk = POS_CONFIRMAR.every((p) => (reescritura[p] ?? '').trim().length > 0)
 
@@ -115,6 +126,16 @@ export function Registro() {
       setError(mensajeDeError(err, 'Las palabras no coinciden con tu frase. Verifícalas.'))
     } finally {
       setCargando(false)
+    }
+  }
+
+  async function copiarFrase() {
+    try {
+      await navigator.clipboard.writeText(frase.join(' '))
+      setFraseCopiada(true)
+      setTimeout(() => setFraseCopiada(false), 2000)
+    } catch {
+      // Sin permiso de portapapeles: el usuario siempre puede copiarlas a mano.
     }
   }
 
@@ -220,6 +241,16 @@ export function Registro() {
             mostrar.
           </p>
         </div>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.6rem' }}>
+          <Btn
+            variant="outline"
+            size="sm"
+            icon={fraseCopiada ? 'check' : 'clipboard'}
+            onClick={copiarFrase}
+          >
+            {fraseCopiada ? 'Copiada' : 'Copiar frase'}
+          </Btn>
+        </div>
         <div className="seed-grid">
           {frase.map((w, i) => (
             <div className="seed-cell" key={i}>
@@ -316,8 +347,36 @@ export function Registro() {
               </span>
             )}
           </Field>
-          <Field label="Contraseña" hint="Mínimo 8 caracteres.">
+          <Field label="Contraseña">
             <PwInput value={pw} onChange={setPw} autoComplete="new-password" />
+            <ul
+              style={{
+                listStyle: 'none',
+                display: 'grid',
+                gap: '0.2rem',
+                margin: '0.4rem 0 0',
+                padding: 0,
+                fontSize: '0.8rem',
+              }}
+            >
+              {REGLAS_PASSWORD.map((r) => {
+                const ok = r.test(pw)
+                return (
+                  <li
+                    key={r.label}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      color: ok ? 'var(--primary)' : 'var(--muted-foreground)',
+                    }}
+                  >
+                    <Icon name={ok ? 'check' : 'x'} size={13} />
+                    {r.label}
+                  </li>
+                )
+              })}
+            </ul>
           </Field>
           <Field label="Confirmar contraseña">
             <PwInput value={pwC} onChange={setPwC} autoComplete="new-password" />
