@@ -3,11 +3,13 @@ import {
   Card,
   CardHead,
   Badge,
+  CampoTelefono,
   InfoBanner,
   Btn,
   Select,
   Field,
   Input,
+  SectionTitle,
 } from '@/components/docline-ui'
 import { Icon } from '@/components/Icon'
 import {
@@ -18,6 +20,8 @@ import {
   getBancos,
   postPagoInscripcion,
   ERRORES_INSCRIPCION,
+  PRECIO_INSCRIPCION_USD,
+  CUENTA_UNEM,
   type ConfigInscripcion,
   type DatosInscripcion,
   type AsignaturaInscrita,
@@ -25,6 +29,7 @@ import {
   type Banco,
 } from '@/lib/inscripcion'
 import { mensajeDeError } from '@/lib/parseError'
+import { useTasaCambio } from '@/lib/useTasaCambio'
 
 // ────────────────────────────── helpers ──────────────────────────────
 
@@ -79,6 +84,40 @@ function TrayTri({
   )
 }
 
+function BotonCopiar({ texto }: { texto: string }) {
+  const [copiado, setCopiado] = useState(false)
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(texto)
+      setCopiado(true)
+      setTimeout(() => setCopiado(false), 1500)
+    } catch {
+      // Sin permiso de portapapeles: el usuario siempre puede copiar a mano.
+    }
+  }
+  return (
+    <button
+      type="button"
+      onClick={copiar}
+      title="Copiar"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: '1.4rem',
+        height: '1.4rem',
+        border: 'none',
+        background: 'transparent',
+        padding: 0,
+        cursor: 'pointer',
+        color: copiado ? 'var(--primary)' : 'var(--muted-foreground)',
+      }}
+    >
+      <Icon name={copiado ? 'check' : 'clipboard'} size={14} />
+    </button>
+  )
+}
+
 // ────────────────────────────── componente principal ──────────────────────────────
 
 export function Inscripcion() {
@@ -110,6 +149,8 @@ export function Inscripcion() {
   })
   const [errorPago, setErrorPago] = useState('')
   const [pagoRegistrado, setPagoRegistrado] = useState(false)
+  const tasaCambio = useTasaCambio()
+  const precioBs = tasaCambio.tasa ? PRECIO_INSCRIPCION_USD * tasaCambio.tasa.promedio : null
 
   // ── carga config ──
   useEffect(() => {
@@ -159,6 +200,38 @@ export function Inscripcion() {
       .catch(() => {})
   }, [datos])
 
+  // ── el banco destino siempre es Banco de Venezuela: se fija solo, sin selector ──
+  // (por si el catálogo de bancos llega después de abrir el formulario de pago; el setState
+  // va dentro de .then, nunca síncrono dentro del efecto, igual que en Expediente.tsx)
+  const bancoDestino = bancos.find((b) => /banco de venezuela/i.test(b.nombre))
+  useEffect(() => {
+    if (!bancoDestino) return
+    let vivo = true
+    void Promise.resolve().then(() => {
+      if (!vivo) return
+      setPago((p) =>
+        p.pago_banco_destino ? p : { ...p, pago_banco_destino: String(bancoDestino.cod_banco) }
+      )
+    })
+    return () => {
+      vivo = false
+    }
+  }, [bancoDestino])
+
+  // ── autorrellena "Monto" con el equivalente en Bs si todavía está vacío ──
+  // (por si la tasa BCV llega después de abrir el formulario de pago)
+  useEffect(() => {
+    if (precioBs == null) return
+    let vivo = true
+    void Promise.resolve().then(() => {
+      if (!vivo) return
+      setPago((p) => (p.pago_monto ? p : { ...p, pago_monto: precioBs.toFixed(2) }))
+    })
+    return () => {
+      vivo = false
+    }
+  }, [precioBs])
+
   async function abrirSecciones(unidades: string) {
     if (!datosObj) return
     setCargandoSec(true)
@@ -169,9 +242,9 @@ export function Inscripcion() {
     setUnidadesParaInscribir(unidades)
     setPago({
       num_comprobante_pago: '',
-      pago_monto: '',
+      pago_monto: precioBs != null ? precioBs.toFixed(2) : '',
       pago_banco_origen: '',
-      pago_banco_destino: '',
+      pago_banco_destino: bancoDestino ? String(bancoDestino.cod_banco) : '',
       pago_fecha: '',
       pago_tlf: '',
     })
@@ -219,7 +292,7 @@ export function Inscripcion() {
     if (!pago.pago_banco_origen) return 'Seleccione el banco origen.'
     if (!pago.pago_banco_destino) return 'Seleccione el banco destino.'
     if (!pago.pago_fecha) return 'Ingrese la fecha del pago.'
-    if (!/^\d{7,20}$/.test(pago.pago_tlf)) return 'Teléfono inválido (7–20 dígitos).'
+    if (!/^\d{11}$/.test(pago.pago_tlf)) return 'Indique el código y los 7 dígitos del teléfono.'
     return ''
   }
 
@@ -457,6 +530,109 @@ export function Inscripcion() {
                       </div>
                     </div>
 
+                    {/* ── Monto a pagar (informativo, tasa BCV) ── */}
+                    <div
+                      style={{
+                        marginTop: '1.2rem',
+                        border: '1px solid var(--border)',
+                        borderRadius: 'var(--radius)',
+                        padding: '1rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.5rem',
+                      }}
+                    >
+                      <SectionTitle>Monto a pagar</SectionTitle>
+                      {tasaCambio.cargando ? (
+                        <p style={{ fontSize: '0.85rem', color: 'var(--muted-foreground)' }}>
+                          Consultando la tasa BCV del día…
+                        </p>
+                      ) : tasaCambio.tasa && precioBs != null ? (
+                        <p style={{ fontSize: '0.85rem' }}>
+                          <strong>${PRECIO_INSCRIPCION_USD.toFixed(2)}</strong> ≈{' '}
+                          <strong>Bs {precioBs.toFixed(2)}</strong>{' '}
+                          <span style={{ fontSize: '0.75rem', color: 'var(--muted-foreground)' }}>
+                            (tasa BCV oficial: Bs {tasaCambio.tasa.promedio.toFixed(4)} —{' '}
+                            {new Date(tasaCambio.tasa.fechaActualizacion).toLocaleDateString(
+                              'es-VE'
+                            )}
+                            )
+                          </span>
+                        </p>
+                      ) : (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                          <span style={{ fontSize: '0.85rem', color: 'var(--destructive)' }}>
+                            {tasaCambio.error || 'No se pudo obtener la tasa BCV.'}
+                          </span>
+                          <Btn variant="outline" size="sm" onClick={tasaCambio.recargar}>
+                            Reintentar
+                          </Btn>
+                        </div>
+                      )}
+                      <p style={{ fontSize: '0.75rem', color: 'var(--muted-foreground)' }}>
+                        Este monto es informativo. Registre en «Monto» el valor exacto de su
+                        comprobante bancario.
+                      </p>
+                    </div>
+
+                    {/* ── Cuenta receptora de la UNEM ── */}
+                    <div
+                      style={{
+                        marginTop: '0.9rem',
+                        border: '1px solid var(--border)',
+                        borderRadius: 'var(--radius)',
+                        padding: '1rem',
+                      }}
+                    >
+                      <SectionTitle icon="building">Cuenta receptora de la UNEM</SectionTitle>
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(3, 1fr)',
+                          gap: '0.6rem',
+                          marginTop: '0.6rem',
+                          fontSize: '0.85rem',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--muted-foreground)' }}>
+                            Banco
+                          </div>
+                          <div style={{ fontWeight: 600 }}>{CUENTA_UNEM.banco}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--muted-foreground)' }}>
+                            Cuenta
+                          </div>
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {CUENTA_UNEM.cuenta} <BotonCopiar texto={CUENTA_UNEM.cuenta} />
+                          </div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--muted-foreground)' }}>
+                            RIF
+                          </div>
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {CUENTA_UNEM.rif} <BotonCopiar texto={CUENTA_UNEM.rif} />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
                     {/* ── Datos de pago ── */}
                     <div
                       style={{
@@ -483,21 +659,6 @@ export function Inscripcion() {
                             value={pago.pago_banco_origen}
                             onChange={(e) =>
                               setPago((p) => ({ ...p, pago_banco_origen: e.target.value }))
-                            }
-                          >
-                            <option value="">Seleccionar…</option>
-                            {bancos.map((b) => (
-                              <option key={b.cod_banco} value={b.cod_banco}>
-                                {b.nombre}
-                              </option>
-                            ))}
-                          </Select>
-                        </Field>
-                        <Field label="Banco destino" required>
-                          <Select
-                            value={pago.pago_banco_destino}
-                            onChange={(e) =>
-                              setPago((p) => ({ ...p, pago_banco_destino: e.target.value }))
                             }
                           >
                             <option value="">Seleccionar…</option>
@@ -542,9 +703,9 @@ export function Inscripcion() {
                           />
                         </Field>
                         <Field label="Teléfono asociado al pago" required>
-                          <Input
+                          <CampoTelefono
                             value={pago.pago_tlf}
-                            onChange={(e) => setPago((p) => ({ ...p, pago_tlf: e.target.value }))}
+                            onChange={(v) => setPago((p) => ({ ...p, pago_tlf: v }))}
                           />
                         </Field>
                       </div>

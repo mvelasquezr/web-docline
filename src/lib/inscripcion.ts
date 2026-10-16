@@ -112,6 +112,16 @@ export interface Banco {
   nombre: string
 }
 
+/** Monto fijo de la corresponsabilidad de inscripción, en USD. */
+export const PRECIO_INSCRIPCION_USD = 1
+
+/** Datos fijos de la cuenta bancaria receptora de la UNEM. */
+export const CUENTA_UNEM = {
+  banco: 'Banco de Venezuela',
+  cuenta: '0102-0762-2700-0007-6429',
+  rif: 'G-200130776',
+}
+
 export interface ParamsPago {
   num_comprobante_pago: string
   pago_monto: string

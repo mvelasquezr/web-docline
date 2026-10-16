@@ -125,6 +125,37 @@ export function Select({ children, ...rest }: SelectHTMLAttributes<HTMLSelectEle
   )
 }
 
+const PREFIJOS_TELEFONO = ['0412', '0414', '0416', '0422', '0424', '0426']
+
+/** Teléfono venezolano: código de operadora (4 dígitos) + número (7 dígitos), compuestos en un único string. */
+export function CampoTelefono({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (v: string) => void
+}) {
+  const prefijo = PREFIJOS_TELEFONO.includes(value.slice(0, 4)) ? value.slice(0, 4) : ''
+  const numero = prefijo ? value.slice(4) : value.replace(/\D/g, '').slice(0, 7)
+  const actualizar = (nuevoPrefijo: string, nuevoNumero: string) =>
+    onChange(nuevoPrefijo + nuevoNumero)
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: '7.5rem 1fr', gap: '0.5rem' }}>
+      <Select value={prefijo} onChange={(e) => actualizar(e.target.value, numero)}>
+        <SelectOptions options={[{ value: '', label: 'Código' }, ...PREFIJOS_TELEFONO]} />
+      </Select>
+      <Input
+        inputMode="numeric"
+        maxLength={7}
+        placeholder="7 dígitos"
+        value={numero}
+        onChange={(e) => actualizar(prefijo, e.target.value.replace(/\D/g, '').slice(0, 7))}
+      />
+    </div>
+  )
+}
+
 export function SelectOptions({
   options,
 }: {
